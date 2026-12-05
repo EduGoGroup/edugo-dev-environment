@@ -82,19 +82,25 @@ func platform(t *testing.T) *httptest.Server {
 	return platformServer
 }
 
-// session es lo que la suite usa de un canje o de un cambio de contexto.
+// activeContext es el contexto activo de una sesión.
+type activeContext struct {
+	RoleName       string          `json:"role_name"`
+	SchoolID       string          `json:"school_id"`
+	AcademicUnitID string          `json:"academic_unit_id"`
+	Landing        string          `json:"landing"`
+	Grants         roleflow.Grants `json:"grants"`
+}
+
+// session es lo que la suite usa de un canje o de un cambio de contexto. El
+// canje lo devuelve en `active_context` y switch-context en `context`:
+// parseSession deja los dos en ActiveContext.
 type session struct {
 	AccessToken string `json:"access_token"`
 	Schools     []struct {
 		ID string `json:"id"`
 	} `json:"schools"`
-	ActiveContext *struct {
-		RoleName       string          `json:"role_name"`
-		SchoolID       string          `json:"school_id"`
-		AcademicUnitID string          `json:"academic_unit_id"`
-		Landing        string          `json:"landing"`
-		Grants         roleflow.Grants `json:"grants"`
-	} `json:"active_context"`
+	ActiveContext *activeContext `json:"active_context"`
+	Context       *activeContext `json:"context"`
 }
 
 func parseSession(t *testing.T, raw []byte) session {
@@ -102,6 +108,9 @@ func parseSession(t *testing.T, raw []byte) session {
 	var s session
 	require.NoError(t, json.Unmarshal(raw, &s), "body=%s", raw)
 	require.NotEmpty(t, s.AccessToken, "access_token vacío: %s", raw)
+	if s.ActiveContext == nil {
+		s.ActiveContext = s.Context
+	}
 	return s
 }
 
@@ -121,7 +130,9 @@ func teacherSession(t *testing.T) session {
 	status, raw := roleflow.SwitchSubject(t, roleflow.Get().Server, s.AccessToken, "",
 		next.SchoolSanIgnacioID, next.UnitFifthAID)
 	require.Equalf(t, http.StatusOK, status, "switch-context del docente: %s", raw)
-	return parseSession(t, raw)
+	s = parseSession(t, raw)
+	require.NotNil(t, s.ActiveContext, "switch-context sin contexto: %s", raw)
+	return s
 }
 
 // call hace una petición con bearer y, si body no es nil, JSON. Devuelve el
