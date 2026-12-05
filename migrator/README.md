@@ -53,7 +53,6 @@ github.com/EduGoGroup/edugo-infrastructure/postgres v0.65.0
 | `--on-top` | string | `""` | Aplica un escenario on-top **sin force** sobre una BD ya migrada a la `SchemaVersion` actual. Excluyente con los otros dos flags y con `FORCE_MIGRATION=true`. Ver «Escenarios on-top». |
 | `--seed-line` | string | `""` (la de hoy) | Línea de seed. Vacío o `current` = `system` + `playground_v2` (lo de siempre). `next` = la línea nueva (`seeds/next`: su contrato y su mundo, sin `system` ni `playground_v2`); **recrea** la base a la que apunte. Excluyente con `--playground-v2`, `--on-top` y `--seed-up-to-layer`. Ver «La línea nueva de seed». |
 
-
 > **Nota de migración**: `seeds.ApplyProduction` y `seeds.ApplyDevelopment` fueron eliminados.
 > Usar `system.ApplySystem(db, upTo)` y `demo.ApplyDemo(gdb)` respectivamente.
 > `MigrateOptions.ApplyMock` fue renombrado a `MigrateOptions.SeedDemo`.
@@ -136,6 +135,14 @@ Hay dos líneas de seed (R-091) y una base lleva una o la otra:
 corre `migrator -seed-line=next` con `POSTGRES_DB=edugo_next`. No levanta el contenedor: lo espera arriba.
 El contenedor, el puerto y la base se cambian con `NEXT_PG_CONTAINER`, `NEXT_PG_PORT` y `NEXT_DB`; el host
 sale de `POSTGRES_HOST` (con el Postgres en `mint`, `POSTGRES_HOST=medinatello-mint.local`).
+
+Dos cosas que hay que saber de la receta:
+
+- **Crea la base con `docker exec`, en el contexto Docker activo, y migra contra `POSTGRES_HOST`.** Los dos
+  tienen que apuntar al mismo servidor: con el contexto en `mint` y `POSTGRES_HOST` sin poner (`localhost`),
+  crearía la base en `mint` y migraría la de la Mac.
+- **Quita `POSTGRES_URI` del entorno** (`env -u POSTGRES_URI`). Si viniera exportado ganaría a `POSTGRES_DB`, y
+  como `-seed-line=next` fuerza la recreación, borraría la base de ese URI en vez de `edugo_next`.
 
 La fila de versión de `edugo_next` guarda un hash propio de la línea: `STATUS_ONLY=true` sin `-seed-line`
 la da por desactualizada, y con `-seed-line=next`, al día. Las APIs se levantan contra ella con

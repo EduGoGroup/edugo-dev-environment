@@ -32,7 +32,8 @@ func (o *Orchestrator) Run() error {
 	if o.cfg.SeedLine != "" {
 		fmt.Printf("🌱 Línea de seed: %s\n", o.cfg.SeedLine)
 	}
-	if o.cfg.ForceMigration {
+	// Con STATUS_ONLY no se fuerza nada, aunque la línea nueva lo implique.
+	if o.cfg.ForceMigration && !o.cfg.StatusOnly {
 		fmt.Println("⚠️  MODO FORZADO ACTIVADO")
 	}
 	fmt.Println()
