@@ -51,6 +51,7 @@ github.com/EduGoGroup/edugo-infrastructure/postgres v0.65.0
 
 | `--playground-v2` | string | `""` (siembra `base`) | Recrea la BD (force) y aplica un fixture autónomo: `base`, `mp10_material`, `f6_representante` o `all` (los tres). Un escenario on-top por aquí falla listando sus usuarios. |
 | `--on-top` | string | `""` | Aplica un escenario on-top **sin force** sobre una BD ya migrada a la `SchemaVersion` actual. Excluyente con los otros dos flags y con `FORCE_MIGRATION=true`. Ver «Escenarios on-top». |
+| `--seed-line` | string | `""` (la de hoy) | Línea de seed. Vacío o `current` = `system` + `playground_v2` (lo de siempre). `next` = la línea nueva (`seeds/next`: su contrato y su mundo, sin `system` ni `playground_v2`); **recrea** la base a la que apunte. Excluyente con `--playground-v2`, `--on-top` y `--seed-up-to-layer`. Ver «La línea nueva de seed». |
 
 > **Nota de migración**: `seeds.ApplyProduction` y `seeds.ApplyDevelopment` fueron eliminados.
 > Usar `system.ApplySystem(db, upTo)` y `demo.ApplyDemo(gdb)` respectivamente.
@@ -120,6 +121,33 @@ Cómo lee cada respuesta:
 
 El resumen final cuenta creados, ya existían, identity-core 201 y fallidos; sale con código distinto de
 0 si algo falló. La contraseña no aparece en ningún log.
+
+## La línea nueva de seed (`next`, AR-02.2)
+
+Hay dos líneas de seed (R-091) y una base lleva una o la otra:
+
+| Línea | Base local | Orden | Qué siembra |
+|---|---|---|---|
+| La de hoy | `edugo` | `make docker-recreate` | `system` (L0–L4) y `playground_v2/base` |
+| La nueva | `edugo_next` | `make docker-recreate-next` | `seeds/next`: tres roles, los permisos de anuncios, dos pantallas, dos escuelas, tres usuarios y dos anuncios |
+
+`make docker-recreate-next` crea `edugo_next` si no existe (en el mismo Postgres que `edugo`, que no toca) y
+corre `migrator -seed-line=next` con `POSTGRES_DB=edugo_next`. No levanta el contenedor: lo espera arriba.
+El contenedor, el puerto y la base se cambian con `NEXT_PG_CONTAINER`, `NEXT_PG_PORT` y `NEXT_DB`; el host
+sale de `POSTGRES_HOST` (con el Postgres en `mint`, `POSTGRES_HOST=medinatello-mint.local`).
+
+Dos cosas que hay que saber de la receta:
+
+- **Crea la base con `docker exec`, en el contexto Docker activo, y migra contra `POSTGRES_HOST`.** Los dos
+  tienen que apuntar al mismo servidor: con el contexto en `mint` y `POSTGRES_HOST` sin poner (`localhost`),
+  crearía la base en `mint` y migraría la de la Mac.
+- **Quita `POSTGRES_URI` del entorno** (`env -u POSTGRES_URI`). Si viniera exportado ganaría a `POSTGRES_DB`, y
+  como `-seed-line=next` fuerza la recreación, borraría la base de ese URI en vez de `edugo_next`.
+
+La fila de versión de `edugo_next` guarda un hash propio de la línea: `STATUS_ONLY=true` sin `-seed-line`
+la da por desactualizada, y con `-seed-line=next`, al día. Las APIs se levantan contra ella con
+`make up-local-next` (en `EduBack/`). La línea crece con cada MVP; sus reglas, en
+`edugo-infrastructure/postgres/seeds/CLAUDE.md`.
 
 ## Tests de integracion
 

@@ -80,14 +80,20 @@ var defaultEnv *Env
 // Setup arranca el entorno compartido. Llamar desde TestMain de cada
 // paquete <role>_flow_test. Si ENABLE_INTEGRATION_TESTS != "true" sale
 // con código 0 (skip). En éxito asigna defaultEnv y retorna m.Run().
-func Setup(m *testing.M) int {
+func Setup(m *testing.M) int { return SetupLine(m, "") }
+
+// SetupLine es Setup con la línea de seed elegida. Vacío = la de hoy (system y
+// playground_v2 `base`). Con una línea (`next`, AR-02.2) migra con
+// MigrateOptions.SeedLine y NO re-aplica system: la línea trae su contrato y su
+// mundo, y una base lleva una línea o la otra.
+func SetupLine(m *testing.M, line string) int {
 	if os.Getenv("ENABLE_INTEGRATION_TESTS") != "true" {
 		fmt.Fprintln(os.Stderr, "roleflow: ENABLE_INTEGRATION_TESTS!=true — skipping")
 		return 0
 	}
 
 	ctx := context.Background()
-	env, err := bootstrap(ctx)
+	env, err := bootstrap(ctx, line)
 	if err != nil {
 		log.Fatalf("roleflow: bootstrap: %v", err)
 	}
@@ -105,12 +111,20 @@ func Get() *Env {
 	return defaultEnv
 }
 
-func bootstrap(ctx context.Context) (*Env, error) {
+func bootstrap(ctx context.Context, line string) (*Env, error) {
 	container, gdb, sqlDB, err := startPostgres(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
 	env := &Env{container: container, sqlDB: sqlDB, DB: gdb}
+
+	if line != "" {
+		if err := migrateLine(sqlDB, line); err != nil {
+			env.teardown(ctx)
+			return nil, err
+		}
+		return env.startIdentity(ctx)
+	}
 
 	// migrations.Migrate(Force=true, PlaygroundV2="base") — incluye L0..L4 +
 	// los usuarios canónicos @edugo.test del seed `playground_v2/base` con
@@ -131,14 +145,31 @@ func bootstrap(ctx context.Context) (*Env, error) {
 		env.teardown(ctx)
 		return nil, fmt.Errorf("re-apply system: %w", err)
 	}
+	return env.startIdentity(ctx)
+}
 
-	server, err := StartIdentityServer(gdb, sharedJWTIssuer)
+// migrateLine recrea la base con la línea de seed dada, sin system ni
+// playground_v2.
+func migrateLine(sqlDB *sql.DB, line string) error {
+	if _, err := infraMigrations.Migrate(sqlDB, infraMigrations.MigrateOptions{
+		Force:    true,
+		SeedLine: line,
+		DBUser:   testDBUser,
+	}); err != nil {
+		return fmt.Errorf("migrate seed line %q: %w", line, err)
+	}
+	return nil
+}
+
+// startIdentity levanta el identity server sobre la base ya sembrada.
+func (e *Env) startIdentity(ctx context.Context) (*Env, error) {
+	server, err := StartIdentityServer(e.DB, sharedJWTIssuer)
 	if err != nil {
-		env.teardown(ctx)
+		e.teardown(ctx)
 		return nil, fmt.Errorf("identity server: %w", err)
 	}
-	env.Server = server
-	return env, nil
+	e.Server = server
+	return e, nil
 }
 
 func (e *Env) teardown(ctx context.Context) {

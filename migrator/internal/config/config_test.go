@@ -30,3 +30,49 @@ func TestTargetNeverCarriesThePassword(t *testing.T) {
 		t.Errorf("Target = %q", got)
 	}
 }
+
+func TestResolveSeedLine(t *testing.T) {
+	cases := []struct {
+		name    string
+		flags   SeedFlags
+		want    string
+		wantErr string
+	}{
+		{name: "empty is the current line", flags: SeedFlags{}, want: ""},
+		{name: "current is the current line", flags: SeedFlags{SeedLine: "current", PlaygroundV2: "base"}, want: ""},
+		{name: "next alone", flags: SeedFlags{SeedLine: "next"}, want: SeedLineNext},
+		{name: "next with playground", flags: SeedFlags{SeedLine: "next", PlaygroundV2: "base"}, wantErr: "excluyente"},
+		{name: "next with on-top", flags: SeedFlags{SeedLine: "next", OnTop: "onboarding"}, wantErr: "excluyente"},
+		{name: "next with layer", flags: SeedFlags{SeedLine: "next", SeedUpToLayer: "L0-minimal"}, wantErr: "excluyente"},
+		{name: "unknown line", flags: SeedFlags{SeedLine: "beta"}, wantErr: "desconocida"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ResolveSeedLine(tc.flags)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("ResolveSeedLine(%+v) error = %v, esperado que contenga %q", tc.flags, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ResolveSeedLine(%+v) error inesperado: %v", tc.flags, err)
+			}
+			if got != tc.want {
+				t.Errorf("ResolveSeedLine(%+v) = %q, esperado %q", tc.flags, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUseSeedLineNextClearsTheCurrentLineDefaults(t *testing.T) {
+	cfg := Load()
+	if cfg.PlaygroundV2 != DefaultPlaygroundV2 {
+		t.Fatalf("Load().PlaygroundV2 = %q, esperado %q", cfg.PlaygroundV2, DefaultPlaygroundV2)
+	}
+	cfg.SeedUpToLayer = "L0-minimal"
+	cfg.UseSeedLineNext()
+	if cfg.SeedLine != SeedLineNext || cfg.PlaygroundV2 != "" || cfg.SeedUpToLayer != "" || !cfg.ForceMigration {
+		t.Errorf("UseSeedLineNext dejó %+v", cfg)
+	}
+}

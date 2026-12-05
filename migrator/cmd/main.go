@@ -37,11 +37,40 @@ func main() {
 			strings.Join(playground_v2.OnTopScenarios(), "|"),
 		),
 	)
+	seedLineFlag := fs.String(
+		"seed-line",
+		"",
+		fmt.Sprintf(
+			"línea de seed: vacío o %q = la de hoy (system y el mundo que pidan los demás flags); %q = la línea nueva "+
+				"(seeds/next), con su contrato y su mundo. Implica force migration. "+
+				"Excluyente con -playground-v2, -on-top y -seed-up-to-layer.",
+			config.SeedLineCurrent, config.SeedLineNext,
+		),
+	)
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		log.Fatalf("flag parse: %v", err)
 	}
 
 	cfg := config.Load()
+
+	// Línea de seed: se valida antes de cualquier rama. La nueva sustituye a
+	// system y a playground_v2 y siempre recrea la base.
+	seedLine, err := config.ResolveSeedLine(config.SeedFlags{
+		SeedLine:      *seedLineFlag,
+		PlaygroundV2:  *playgroundV2Flag,
+		OnTop:         *onTopFlag,
+		SeedUpToLayer: *seedUpToLayer,
+	})
+	if err != nil {
+		log.Fatalf("❌ %v", err)
+	}
+	if seedLine == config.SeedLineNext {
+		cfg.UseSeedLineNext()
+		if err := orchestrator.New(cfg).Run(); err != nil {
+			log.Fatalf("❌ Error: %v\n", err)
+		}
+		return
+	}
 
 	// Modo on-top (plan 053 T5.2): ramifica antes del switch de abajo, cuyo
 	// default fuerza la migración. Nunca recrea ni migra: solo siembra el

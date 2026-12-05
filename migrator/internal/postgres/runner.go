@@ -23,8 +23,10 @@ func New(cfg config.PostgresConfig) *Runner {
 	return &Runner{cfg: cfg}
 }
 
-// Status imprime el estado actual del schema sin modificar nada.
-func (r *Runner) Status() error {
+// Status imprime el estado actual del schema sin modificar nada. seedLine es la
+// línea contra la que se compara el hash de la fila de versión (vacío = la de
+// hoy): una base de la línea nueva solo está «al día» si se pregunta con ella.
+func (r *Runner) Status(seedLine string) error {
 	db, err := r.connect()
 	if err != nil {
 		return err
@@ -41,7 +43,13 @@ func (r *Runner) Status() error {
 	fmt.Printf("   Content hash:  %s\n", result.ContentHash)
 	fmt.Printf("   Execution ID:  %s\n", result.ExecutionID)
 
-	if !result.NeedsForce {
+	needsForce := result.NeedsForce
+	if seedLine != "" {
+		needsForce = result.Version != postgresMigrations.SchemaVersion ||
+			result.ContentHash != postgresMigrations.ExpectedContentHashForLine(seedLine)
+	}
+
+	if !needsForce {
 		fmt.Println("\n✅ BD está actualizada - version y content hash coinciden")
 	} else {
 		fmt.Printf("\n⚠️  BD DESACTUALIZADA — esperado: v%s\n", postgresMigrations.SchemaVersion)
@@ -51,7 +59,7 @@ func (r *Runner) Status() error {
 }
 
 // Run ejecuta las migraciones de PostgreSQL.
-func (r *Runner) Run(force bool, seedUpToLayer string, playgroundV2 string) error {
+func (r *Runner) Run(force bool, seedUpToLayer string, playgroundV2 string, seedLine string) error {
 	db, err := r.connect()
 	if err != nil {
 		return err
@@ -65,6 +73,7 @@ func (r *Runner) Run(force bool, seedUpToLayer string, playgroundV2 string) erro
 		SeedUpToLayer: seedUpToLayer,
 		PlaygroundV2:  playgroundV2,
 		DBUser:        r.cfg.User,
+		SeedLine:      seedLine,
 	})
 	if err != nil {
 		return fmt.Errorf("error en migraciones PostgreSQL: %w", err)

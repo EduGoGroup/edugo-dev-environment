@@ -3,9 +3,10 @@ module github.com/EduGoGroup/edugo-dev-environment/test
 go 1.27.4
 
 require (
-	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.34
+	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.35
 	github.com/EduGoGroup/edugo-shared/audit v0.900.1
 	github.com/EduGoGroup/edugo-shared/auth v0.900.5
+	github.com/EduGoGroup/edugo-shared/common v0.900.6
 	github.com/EduGoGroup/edugo-shared/logger v0.900.1
 	github.com/EduGoGroup/identity-shared/auth v0.3.2
 	github.com/edugo/edugo-api-academic v0.0.0
@@ -23,7 +24,6 @@ require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
 	github.com/EduGoGroup/edugo-shared/cache/redis v0.900.0 // indirect
-	github.com/EduGoGroup/edugo-shared/common v0.900.6 // indirect
 	github.com/EduGoGroup/edugo-shared/config v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/export v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/metrics v0.900.0 // indirect
