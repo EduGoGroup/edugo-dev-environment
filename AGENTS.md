@@ -38,6 +38,11 @@ Flujo local en cinco pasos: `make docker-recreate`, arrancar `edugo-api-identity
 `cmd/provision_users`), `make docker-on-top P=<escenario>` (`migrator --on-top`, sin force) y dejar que
 identity drene el outbox. Detalle en `migrator/README.md`. No hay targets cloud para el alta.
 
+**La línea nueva de seed (AR-02.2, R-091):** `make docker-recreate-next` recrea la base `edugo_next` con
+`migrator -seed-line=next` (`seeds/next` de infra: su contrato y su mundo, sin `system` ni `playground_v2`).
+`make docker-recreate` y la base `edugo` no cambian. El flag excluye `--playground-v2`, `--on-top` y
+`--seed-up-to-layer`. Detalle en `migrator/README.md`.
+
 ## `test/` es un gate local, no de CI
 
 `test/go.mod` resuelve las tres APIs con `replace` a `../../edugo-api-{academic,identity,platform}`: son
@@ -50,7 +55,7 @@ Desde la raíz de este repo:
 
 ```bash
 make cross-api-check   # gofmt + go vet + go build + govulncheck -test (sin Docker)
-make cross-api-test    # los 11 paquetes de test/integration (Docker en marcha; varios minutos)
+make cross-api-test    # los 12 paquetes de test/integration (Docker en marcha; varios minutos)
 ```
 
 Lo que hacen por dentro, por si hay que correr un solo paquete:
@@ -62,6 +67,9 @@ GOWORK=off ENABLE_INTEGRATION_TESTS=true \
   go test -tags=integration,notest_swagger -count=1 -timeout=1200s -p 1 ./integration/...
 ```
 
+- **`next_line_routes` es el único paquete que migra con la línea nueva** (`roleflow.SetupLine(m, "next")`):
+  recorre la tabla de rutas y permisos de la ficha AR-02.2 contra identity y platform. Los otros once siguen
+  con `base`. Una HU que añade una ruta a la línea añade su fila a `routeTable`.
 - **El tag `integration` es obligatorio.** Todos los paquetes lo llevan: sin él, `./...` no casa ningún
   paquete y `go vet`, `go build` y `govulncheck` pasan en vacío.
 - **`GOWORK=off` siempre**: el `go.work` local enmascara las versiones del `go.mod`.

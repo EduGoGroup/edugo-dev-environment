@@ -29,20 +29,23 @@ func (o *Orchestrator) Run() error {
 	fmt.Println("=== EduGo Migrator ===")
 	fmt.Printf("📋 Schema version: %s\n", postgresMigrations.SchemaVersion)
 
+	if o.cfg.SeedLine != "" {
+		fmt.Printf("🌱 Línea de seed: %s\n", o.cfg.SeedLine)
+	}
 	if o.cfg.ForceMigration {
 		fmt.Println("⚠️  MODO FORZADO ACTIVADO")
 	}
 	fmt.Println()
 
 	if o.cfg.StatusOnly {
-		if err := o.pg.Status(); err != nil {
+		if err := o.pg.Status(o.cfg.SeedLine); err != nil {
 			return fmt.Errorf("error leyendo estado PostgreSQL: %w", err)
 		}
 		return nil
 	}
 
 	fmt.Println("\n--- PostgreSQL ---")
-	if err := o.pg.Run(o.cfg.ForceMigration, o.cfg.SeedUpToLayer, o.cfg.PlaygroundV2); err != nil {
+	if err := o.pg.Run(o.cfg.ForceMigration, o.cfg.SeedUpToLayer, o.cfg.PlaygroundV2, o.cfg.SeedLine); err != nil {
 		return fmt.Errorf("error en PostgreSQL: %w", err)
 	}
 

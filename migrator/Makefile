@@ -1,7 +1,7 @@
 # EduGo Migrator
 # Makefile independiente — ejecutar desde migrator/
 
-.PHONY: help build clean fmt vet lint tidy tools test test-postgres run status docker-up docker-down docker-migrate docker-recreate cloud-migrate cloud-recreate cloud-status cloud-seed-layer docker-seed-layer cloud-seed-scenario docker-playground-v2 docker-playground-v2-list cloud-playground-v2 docker-provision-users docker-on-top seed-audit seed-audit-strict seed-audit-test contract-check contract-check-strict contract-check-update-baseline contract-check-test check vuln ci-local ci-docker
+.PHONY: help build clean fmt vet lint tidy tools test test-postgres run status docker-up docker-down docker-migrate docker-recreate docker-recreate-next cloud-migrate cloud-recreate cloud-status cloud-seed-layer docker-seed-layer cloud-seed-scenario docker-playground-v2 docker-playground-v2-list cloud-playground-v2 docker-provision-users docker-on-top seed-audit seed-audit-strict seed-audit-test contract-check contract-check-strict contract-check-update-baseline contract-check-test check vuln ci-local ci-docker
 
 # Configuracion
 BINARY      := migrator
@@ -114,6 +114,28 @@ docker-recreate: build ## Recrear BDs desde cero con datos reales (BORRA DATOS)
 	@printf "$(YELLOW)Recreando bases de datos...$(NC)\n"
 	@POSTGRES_PORT=5433 FORCE_MIGRATION=true ./$(BIN_DIR)/$(BINARY)
 	@printf "$(GREEN)OK Bases de datos recreadas$(NC)\n"
+
+# Línea nueva de seed (AR-02.2, R-091): la base `edugo_next` vive en el mismo
+# Postgres que `edugo` y se siembra con `-seed-line=next` (seeds/next: su
+# contrato y su mundo, sin system ni playground_v2). `edugo` no se toca. No
+# levanta el contenedor: lo espera arriba (`make docker-up`). El host sale de
+# POSTGRES_HOST (por defecto localhost); el contenedor, el puerto y la base se
+# cambian con NEXT_PG_CONTAINER, NEXT_PG_PORT y NEXT_DB.
+NEXT_DB           ?= edugo_next
+NEXT_PG_CONTAINER ?= edugo-migrator-postgres
+NEXT_PG_PORT      ?= 5433
+NEXT_PG_USER      ?= edugo
+
+docker-recreate-next: build ## Recrear la base edugo_next con la línea nueva de seed (BORRA edugo_next; edugo queda intacta)
+	@docker exec $(NEXT_PG_CONTAINER) pg_isready -U $(NEXT_PG_USER) >/dev/null 2>&1 || { \
+		printf "$(YELLOW)El Postgres '$(NEXT_PG_CONTAINER)' no responde: levántalo antes (make docker-up)$(NC)\n"; exit 1; }
+	@docker exec $(NEXT_PG_CONTAINER) psql -U $(NEXT_PG_USER) -d postgres -tAc \
+		"SELECT 1 FROM pg_database WHERE datname = '$(NEXT_DB)'" | grep -q 1 || { \
+		printf "$(BLUE)Creando la base $(NEXT_DB)...$(NC)\n"; \
+		docker exec $(NEXT_PG_CONTAINER) createdb -U $(NEXT_PG_USER) $(NEXT_DB); }
+	@printf "$(YELLOW)Recreando $(NEXT_DB) con la línea de seed next...$(NC)\n"
+	@POSTGRES_PORT=$(NEXT_PG_PORT) POSTGRES_DB=$(NEXT_DB) ./$(BIN_DIR)/$(BINARY) -seed-line=next
+	@printf "$(GREEN)OK $(NEXT_DB) recreada con la línea next$(NC)\n"
 
 # ── Cloud (Neon + Atlas) ─────────────────────────────────────────────
 
