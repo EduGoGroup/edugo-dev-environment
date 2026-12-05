@@ -147,6 +147,18 @@ func TestTeacherBundleCarriesBothScreens(t *testing.T) {
 		next.ScreenAnnouncementsListKey: {"rendering", "api_prefix", "api_base_path", "pagination", "items_key", "total_key", "actions"},
 		next.ScreenAnnouncementFormKey:  {"rendering", "api_prefix", "api_base_path", "item_path", "always_send", "fields", "actions"},
 	}
+	// Los valores que el cliente suplía en su contrato local.
+	slotValues := map[string]map[string]string{
+		next.ScreenAnnouncementsListKey: {
+			"pagination": `{"page_param": "page", "size_param": "per_page", "size": 10}`,
+			"items_key":  `"data"`,
+			"total_key":  `"total"`,
+		},
+		next.ScreenAnnouncementFormKey: {
+			"item_path":   `"/{id}"`,
+			"always_send": `[]`,
+		},
+	}
 	require.Len(t, bundle.Screens, len(slotKeys), "el bundle lleva las pantallas de la línea y ninguna más")
 
 	for key, wanted := range slotKeys {
@@ -157,6 +169,10 @@ func TestTeacherBundleCarriesBothScreens(t *testing.T) {
 		}
 		require.JSONEq(t, `"`+next.RenderingSDUI+`"`, string(screen.SlotData["rendering"]))
 		require.JSONEq(t, `"`+next.AnnouncementsAPIBasePath+`"`, string(screen.SlotData["api_base_path"]))
+
+		for slotKey, value := range slotValues[key] {
+			require.JSONEqf(t, value, string(screen.SlotData[slotKey]), "%s: slot_data.%s", key, slotKey)
+		}
 
 		// Cada acción resuelta lleva una clave del contrato, no el marcador.
 		actions := string(screen.SlotData["actions"])

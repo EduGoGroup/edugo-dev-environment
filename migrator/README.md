@@ -51,8 +51,8 @@ github.com/EduGoGroup/edugo-infrastructure/postgres v0.65.0
 
 | `--playground-v2` | string | `""` (siembra `base`) | Recrea la BD (force) y aplica un fixture autónomo: `base`, `mp10_material`, `f6_representante` o `all` (los tres). Un escenario on-top por aquí falla listando sus usuarios. |
 | `--on-top` | string | `""` | Aplica un escenario on-top **sin force** sobre una BD ya migrada a la `SchemaVersion` actual. Excluyente con los otros dos flags y con `FORCE_MIGRATION=true`. Ver «Escenarios on-top». |
-
 | `--seed-line` | string | `""` (la de hoy) | Línea de seed. Vacío o `current` = `system` + `playground_v2` (lo de siempre). `next` = la línea nueva (`seeds/next`: su contrato y su mundo, sin `system` ni `playground_v2`); **recrea** la base a la que apunte. Excluyente con `--playground-v2`, `--on-top` y `--seed-up-to-layer`. Ver «La línea nueva de seed». |
+
 
 > **Nota de migración**: `seeds.ApplyProduction` y `seeds.ApplyDevelopment` fueron eliminados.
 > Usar `system.ApplySystem(db, upTo)` y `demo.ApplyDemo(gdb)` respectivamente.

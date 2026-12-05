@@ -120,7 +120,9 @@ docker-recreate: build ## Recrear BDs desde cero con datos reales (BORRA DATOS)
 # contrato y su mundo, sin system ni playground_v2). `edugo` no se toca. No
 # levanta el contenedor: lo espera arriba (`make docker-up`). El host sale de
 # POSTGRES_HOST (por defecto localhost); el contenedor, el puerto y la base se
-# cambian con NEXT_PG_CONTAINER, NEXT_PG_PORT y NEXT_DB.
+# cambian con NEXT_PG_CONTAINER, NEXT_PG_PORT y NEXT_DB. POSTGRES_URI se quita
+# del entorno a propósito: si viniera exportado ganaría a POSTGRES_DB y el
+# flag, que fuerza la recreación, borraría la base de ese URI.
 NEXT_DB           ?= edugo_next
 NEXT_PG_CONTAINER ?= edugo-migrator-postgres
 NEXT_PG_PORT      ?= 5433
@@ -134,7 +136,7 @@ docker-recreate-next: build ## Recrear la base edugo_next con la línea nueva de
 		printf "$(BLUE)Creando la base $(NEXT_DB)...$(NC)\n"; \
 		docker exec $(NEXT_PG_CONTAINER) createdb -U $(NEXT_PG_USER) $(NEXT_DB); }
 	@printf "$(YELLOW)Recreando $(NEXT_DB) con la línea de seed next...$(NC)\n"
-	@POSTGRES_PORT=$(NEXT_PG_PORT) POSTGRES_DB=$(NEXT_DB) ./$(BIN_DIR)/$(BINARY) -seed-line=next
+	@env -u POSTGRES_URI POSTGRES_PORT=$(NEXT_PG_PORT) POSTGRES_DB=$(NEXT_DB) ./$(BIN_DIR)/$(BINARY) -seed-line=next
 	@printf "$(GREEN)OK $(NEXT_DB) recreada con la línea next$(NC)\n"
 
 # ── Cloud (Neon + Atlas) ─────────────────────────────────────────────
