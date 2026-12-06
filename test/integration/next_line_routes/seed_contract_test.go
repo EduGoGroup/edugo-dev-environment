@@ -16,9 +16,19 @@ import (
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
 )
 
+// learningLocalPermissions son las claves que una API declara como constante
+// propia y no están en enum.AllPermissions: `.attempt` vive en learning
+// (cmd/builder/routes_attempt.go, permissionAssessmentsStudentAttempt). Cada
+// una lleva su API; darla de alta en el enum de edugo-shared la saca de aquí.
+var learningLocalPermissions = map[string]string{
+	next.PermAssessmentsStudentAttempt: apiLearning,
+}
+
 // TestPermissionKeysExistEverywhere cruza cada clave de la línea con
 // iam.permissions (lo sembrado) y con enum.AllPermissions (lo que compilan las
-// APIs). El módulo postgres no importa edugo-shared: por eso vive aquí.
+// APIs), salvo las locales de una API (learningLocalPermissions), que la tabla
+// de rutas prueba contra esa API. El módulo postgres no importa edugo-shared:
+// por eso vive aquí.
 func TestPermissionKeysExistEverywhere(t *testing.T) {
 	contract := next.BuildContract()
 	require.NotEmpty(t, contract.Permissions)
@@ -29,6 +39,11 @@ func TestPermissionKeysExistEverywhere(t *testing.T) {
 	keys := make([]string, 0, len(contract.Permissions))
 	for _, permission := range contract.Permissions {
 		keys = append(keys, permission.Name)
+		if _, local := learningLocalPermissions[permission.Name]; local {
+			require.Falsef(t, enum.AllPermissions[enum.Permission(permission.Name)],
+				"%s ya está en enum.AllPermissions: sácala de learningLocalPermissions", permission.Name)
+			continue
+		}
 		require.Truef(t, enum.AllPermissions[enum.Permission(permission.Name)],
 			"%s no está en enum.AllPermissions", permission.Name)
 	}
@@ -61,14 +76,15 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 }
 
 // TestEveryScreenPointsAtARouteOfTheTable afirma que cada ruta que una
-// instancia SDUI declara es una ruta de la tabla: su api_base_path, o el
-// api_base_path con su item_path cuando lo trae (el detalle no lista), y el
-// download_path de sus archivos cuando lo trae. Y que su permiso es una clave
-// que exige alguna ruta de la tabla.
+// instancia declara es una ruta de la tabla. Por SDUI total: su api_base_path,
+// o el api_base_path con su item_path cuando lo trae (el detalle no lista), y
+// el download_path de sus archivos cuando lo trae. Por la vía combinada (la
+// toma, HU-02.2): cada una de sus rutas explícitas (start_path, answer_path y
+// submit_path). Y que su permiso es una clave que exige alguna ruta de la tabla.
 func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	inTable := func(path string) bool {
 		for _, r := range routeTable {
-			if r.Path == path {
+			if routeShape(r.Path) == routeShape(path) {
 				return true
 			}
 		}
@@ -83,8 +99,20 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 			Files       *struct {
 				DownloadPath string `json:"download_path"`
 			} `json:"files"`
+			StartPath  string `json:"start_path"`
+			AnswerPath string `json:"answer_path"`
+			SubmitPath string `json:"submit_path"`
 		}
 		require.NoError(t, json.Unmarshal(screen.SlotData, &slot), screen.ScreenKey)
+
+		if slot.Rendering == next.RenderingCombined {
+			for _, path := range []string{slot.StartPath, slot.AnswerPath, slot.SubmitPath} {
+				require.NotEmptyf(t, path, "%s: la vía combinada sin una de sus rutas", screen.ScreenKey)
+				require.Truef(t, inTable(path), "%s: %q no es una ruta de la tabla", screen.ScreenKey, path)
+			}
+			requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
+			continue
+		}
 		require.Equal(t, next.RenderingSDUI, slot.Rendering, screen.ScreenKey)
 
 		pathInTable := inTable(slot.APIBasePath)
@@ -99,14 +127,20 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 			require.Truef(t, inTable(download), "%s: %q no es una ruta de la tabla", screen.ScreenKey, download)
 		}
 
-		permissionInTable := false
-		for _, r := range routeTable {
-			if screen.RequiredPermission != nil && r.Permission == *screen.RequiredPermission {
-				permissionInTable = true
-			}
-		}
-		require.Truef(t, permissionInTable, "%s: su permiso no lo exige ninguna ruta de la tabla", screen.ScreenKey)
+		requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
 	}
+}
+
+// requirePermissionInTable afirma que el permiso de una pantalla lo exige
+// alguna ruta de la tabla.
+func requirePermissionInTable(t *testing.T, screenKey string, permission *string) {
+	t.Helper()
+	for _, r := range routeTable {
+		if permission != nil && r.Permission == *permission {
+			return
+		}
+	}
+	t.Fatalf("%s: su permiso no lo exige ninguna ruta de la tabla", screenKey)
 }
 
 // routePattern pasa los marcadores del slot_data ({id}) a los de la tabla (:id).
@@ -114,7 +148,16 @@ func routePattern(path string) string {
 	return placeholder.ReplaceAllString(path, ":$1")
 }
 
-var placeholder = regexp.MustCompile(`\{([a-z_]+)\}`)
+// routeShape borra el nombre de cada marcador, del slot_data ({attempt_id}) o
+// de la tabla (:id): dos rutas casan si solo difieren en cómo llaman al id.
+func routeShape(path string) string {
+	return anyMarker.ReplaceAllString(path, ":")
+}
+
+var (
+	placeholder = regexp.MustCompile(`\{([a-z_]+)\}`)
+	anyMarker   = regexp.MustCompile(`\{[a-z_]+\}|:[a-z_]+`)
+)
 
 // TestLandingsAreScreensOfTheLine afirma lo sembrado: cada landing de un rol es
 // una instancia de la línea o NULL.
@@ -136,8 +179,8 @@ type menuItem struct {
 }
 
 // TestMenuPerRole afirma el menú de cada rol: el docente ve Académico ›
-// Anuncios y la estudiante Contenido › Materiales (HU-02.1), con las claves y
-// los iconos del seed.
+// Anuncios y la estudiante Contenido › Materiales (HU-02.1) y Mis evaluaciones
+// (HU-02.2), en ese orden, con las claves y los iconos del seed.
 func TestMenuPerRole(t *testing.T) {
 	menuOf := func(bearer string) []menuItem {
 		status, raw := call(t, platform(t), http.MethodGet, "/api/v1/menu", bearer, nil)
@@ -148,24 +191,27 @@ func TestMenuPerRole(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &out))
 		return out.Items
 	}
-	requireOneBranch := func(items []menuItem, root, rootName, rootIcon, leaf, leafName, leafIcon string) {
+	requireOneBranch := func(items []menuItem, root, rootName, rootIcon string, leaves ...menuItem) {
 		t.Helper()
 		require.Len(t, items, 1)
 		require.Equal(t, root, items[0].Key)
 		require.Equal(t, rootName, items[0].DisplayName)
 		require.Equal(t, rootIcon, items[0].Icon)
-		require.Len(t, items[0].Children, 1)
-		require.Equal(t, leaf, items[0].Children[0].Key)
-		require.Equal(t, leafName, items[0].Children[0].DisplayName)
-		require.Equal(t, leafIcon, items[0].Children[0].Icon)
+		require.Len(t, items[0].Children, len(leaves))
+		for i, leaf := range leaves {
+			require.Equal(t, leaf.Key, items[0].Children[i].Key)
+			require.Equal(t, leaf.DisplayName, items[0].Children[i].DisplayName)
+			require.Equal(t, leaf.Icon, items[0].Children[i].Icon)
+		}
 	}
 
 	requireOneBranch(menuOf(teacherSession(t).AccessToken),
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
-		next.ResourceAnnouncementsKey, "Anuncios", "bullhorn")
+		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
 	requireOneBranch(menuOf(exchange(t, next.StudentEmail).AccessToken),
 		next.ResourceContentKey, "Contenido", "book-open",
-		next.ResourceMaterialsKey, "Materiales", "book")
+		menuItem{Key: next.ResourceMaterialsKey, DisplayName: "Materiales", Icon: "book"},
+		menuItem{Key: next.ResourceAssessmentsStudentKey, DisplayName: "Mis evaluaciones", Icon: "clipboard"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -175,11 +221,13 @@ type bundleScreen struct {
 
 // screenExpectation es lo que el bundle debe traer de una pantalla: las claves
 // de slot_data, los valores que el cliente suplía en su contrato local, su ruta
-// base y el prefijo de las claves de sus acciones resueltas ("" = sin acciones).
+// base ("" = la vía combinada, que no la lleva), su vía ("" = SDUI total) y el
+// prefijo de las claves de sus acciones resueltas ("" = sin acciones).
 type screenExpectation struct {
 	slotKeys      []string
 	slotValues    map[string]string
 	apiBasePath   string
+	rendering     string
 	actionsPrefix string
 }
 
@@ -223,13 +271,36 @@ var bundleExpectations = map[string]screenExpectation{
 		apiBasePath:   next.MaterialsAPIBasePath,
 		actionsPrefix: next.PermMaterialsDownload,
 	},
+	next.ScreenAssignedAssessmentsListKey: {
+		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "items_key", "total_key", "row_id_key", "columns"},
+		slotValues: map[string]string{
+			"api_prefix": `"learning"`,
+			"pagination": `"none"`,
+			"items_key":  `"assessments"`,
+			"total_key":  `"total"`,
+			"row_id_key": `"assessment.id"`,
+		},
+		apiBasePath: next.AssignedAssessmentsAPIBasePath,
+	},
+	next.ScreenAssessmentTakeKey: {
+		slotKeys: []string{"rendering", "api_prefix", "start_path", "answer_path", "submit_path", "confirm_text", "finish_label", "actions"},
+		slotValues: map[string]string{
+			"api_prefix":  `"learning"`,
+			"start_path":  `"` + next.AssessmentStartPath + `"`,
+			"answer_path": `"` + next.AttemptAnswerPath + `"`,
+			"submit_path": `"` + next.AttemptSubmitPath + `"`,
+		},
+		rendering:     next.RenderingCombined,
+		actionsPrefix: next.PermAssessmentsStudentAttempt,
+	},
 }
 
-// TestBundleCarriesTheFourScreens afirma que el bundle del docente y el de la
-// estudiante llevan las cuatro pantallas de la línea, y ninguna más, con su
+// TestBundleCarriesTheSixScreens afirma que el bundle del docente y el de la
+// estudiante llevan las seis pantallas de la línea (las cuatro de anuncios y
+// materiales y las dos de la toma, HU-02.2), y ninguna más, con su
 // slot_data completo y con las acciones de la plantilla resueltas a las claves
 // de la línea (ADR 0003: slot.permission).
-func TestBundleCarriesTheFourScreens(t *testing.T) {
+func TestBundleCarriesTheSixScreens(t *testing.T) {
 	sessions := map[string]session{
 		next.RoleTeacher: teacherSession(t),
 		next.RoleStudent: exchange(t, next.StudentEmail),
@@ -251,8 +322,14 @@ func TestBundleCarriesTheFourScreens(t *testing.T) {
 				for _, slotKey := range want.slotKeys {
 					require.Containsf(t, screen.SlotData, slotKey, "%s: falta slot_data.%s", key, slotKey)
 				}
-				require.JSONEq(t, `"`+next.RenderingSDUI+`"`, string(screen.SlotData["rendering"]))
-				require.JSONEq(t, `"`+want.apiBasePath+`"`, string(screen.SlotData["api_base_path"]))
+				rendering := next.RenderingSDUI
+				if want.rendering != "" {
+					rendering = want.rendering
+				}
+				require.JSONEqf(t, `"`+rendering+`"`, string(screen.SlotData["rendering"]), key)
+				if want.apiBasePath != "" {
+					require.JSONEqf(t, `"`+want.apiBasePath+`"`, string(screen.SlotData["api_base_path"]), key)
+				}
 				for slotKey, value := range want.slotValues {
 					require.JSONEqf(t, value, string(screen.SlotData[slotKey]), "%s: slot_data.%s", key, slotKey)
 				}

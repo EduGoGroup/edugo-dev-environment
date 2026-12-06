@@ -17,13 +17,14 @@ import (
 )
 
 // route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
-// tres rutas del estudiante que suma la HU-02.1. Permission vacío = la ruta solo
+// tres rutas del estudiante que suma la HU-02.1 y las cuatro de la toma que
+// suma la HU-02.2. Permission vacío = la ruta solo
 // exige JWT. Allowed dice qué roles pasan; el resto recibe 403
 // INSUFFICIENT_PERMISSIONS. API dice qué servidor la sirve.
 type route struct {
 	API        string
 	Method     string
-	Path       string // con :id donde va el anuncio o el material, :file_id donde va el archivo
+	Path       string // con :id donde va el anuncio, el material, la evaluación o el intento; :file_id y :question_index donde van el archivo y la pregunta
 	Permission string
 	OK         int
 	Allowed    []string
@@ -37,6 +38,13 @@ const (
 	myMaterialsPath     = "/api/v1/me/materials"
 	materialPath        = "/api/v1/materials/:id"
 	materialDownloadURL = "/api/v1/materials/:id/files/:file_id/download-url"
+
+	// La toma (HU-02.2): la lista, empezar (sobre E-1, sin máximo), guardar una
+	// respuesta y entregar (sobre un intento que abre la propia prueba).
+	assignedAssessmentsPath = "/api/v1/me/assigned-assessments"
+	assessmentStartPath     = "/api/v1/assessments/:id/start"
+	attemptAnswerPath       = "/api/v1/attempts/:id/answers/:question_index"
+	attemptSubmitPath       = "/api/v1/attempts/:id/submit"
 )
 
 var (
@@ -55,6 +63,8 @@ var routeTable = []route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
@@ -65,6 +75,11 @@ var routeTable = []route{
 	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodGet, materialPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodGet, materialDownloadURL, next.PermMaterialsDownload, http.StatusOK, studentOnly},
+	// Las de la toma (HU-02.2). `start` crea (o reanuda) un intento: 201.
+	{apiLearning, http.MethodGet, assignedAssessmentsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodPost, assessmentStartPath, next.PermAssessmentsStudentAttempt, http.StatusCreated, studentOnly},
+	{apiLearning, http.MethodPut, attemptAnswerPath, next.PermAssessmentsStudentAttempt, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodPost, attemptSubmitPath, next.PermAssessmentsStudentAttempt, http.StatusOK, studentOnly},
 }
 
 // server devuelve el servidor que sirve la ruta.
@@ -76,13 +91,21 @@ func (r route) server(t *testing.T) *httptest.Server {
 	return platform(t)
 }
 
-// concretePath pone ids reales en los marcadores: el material y el archivo
-// sembrados en learning; en platform, un anuncio propio del docente creado aquí
-// (el PUT y el DELETE lo consumen).
-func (r route) concretePath(t *testing.T, teacherBearer string) string {
+// concretePath pone ids reales en los marcadores: en learning, el material y el
+// archivo sembrados, E-1 para empezar y, para guardar y entregar, un intento de
+// E-1 que la estudiante abre aquí; en platform, un anuncio propio del docente
+// creado aquí (el PUT y el DELETE lo consumen).
+func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) string {
 	t.Helper()
 	path := r.Path
 	if r.API == apiLearning {
+		switch r.Path {
+		case assessmentStartPath:
+			return strings.Replace(path, ":id", next.AssessmentFractionsID, 1)
+		case attemptAnswerPath, attemptSubmitPath:
+			path = strings.Replace(path, ":question_index", "0", 1)
+			return strings.Replace(path, ":id", openAttempt(t, studentBearer), 1)
+		}
 		path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
 		return strings.Replace(path, ":id", next.MaterialFractionsID, 1)
 	}
@@ -104,6 +127,11 @@ func (r route) allows(role string) bool {
 // body es el cuerpo que la ruta necesita para pasar la validación.
 func (r route) body() any {
 	switch {
+	case r.Path == attemptAnswerPath:
+		// La primera de E-1 es de opción: la respuesta es el texto de la opción.
+		return map[string]any{"answer": "2/4", "time_spent_seconds": 5}
+	case r.Path == assessmentStartPath, r.Path == attemptSubmitPath:
+		return nil
 	case r.Method == http.MethodPost && r.Path == announcementsPath:
 		return map[string]any{"title": "next_line_routes", "body": "cuerpo", "scope": "school"}
 	case r.Method == http.MethodPut:
@@ -128,6 +156,24 @@ func createAnnouncement(t *testing.T, bearer string) string {
 	return out.ID
 }
 
+// openAttempt abre (o reanuda) como la estudiante un intento de E-1, que no
+// tiene máximo ni ventana, y devuelve su id.
+func openAttempt(t *testing.T, studentBearer string) string {
+	t.Helper()
+	path := strings.Replace(assessmentStartPath, ":id", next.AssessmentFractionsID, 1)
+	status, raw := call(t, learning(t), http.MethodPost, path, studentBearer, nil)
+	require.Equalf(t, http.StatusCreated, status, "abrir un intento de E-1: %s", raw)
+	var out struct {
+		Attempt struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"attempt"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &out))
+	require.NotEmpty(t, out.Attempt.ID, "intento sin id: %s", raw)
+	return out.Attempt.ID
+}
+
 // TestIdentityRoutes recorre las filas de identity: el canje (los tres roles) y
 // los contextos (docente y estudiante).
 func TestIdentityRoutes(t *testing.T) {
@@ -146,8 +192,10 @@ func TestIdentityRoutes(t *testing.T) {
 		require.Equal(t, next.SchoolSanIgnacioID, s.ActiveContext.SchoolID)
 		require.Equal(t, next.UnitFifthAID, s.ActiveContext.AcademicUnitID)
 		// HU-02.1: los dos grants de sus materiales y su lista como landing (la
-		// del rol), no el `dashboard-home` por defecto de identity.
-		require.ElementsMatch(t, []string{next.PermMaterialsRead, next.PermMaterialsDownload},
+		// del rol), no el `dashboard-home` por defecto de identity. HU-02.2: los
+		// dos de sus evaluaciones, explícitos.
+		require.ElementsMatch(t, []string{next.PermMaterialsRead, next.PermMaterialsDownload,
+			next.PermAssessmentsStudentRead, next.PermAssessmentsStudentAttempt},
 			s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.ScreenMyMaterialsListKey, s.ActiveContext.Landing)
 	})
@@ -192,7 +240,7 @@ func TestRouteTable(t *testing.T) {
 	for _, r := range routeTable {
 		for role, s := range sessions {
 			t.Run(role+" "+r.Method+" "+r.Path, func(t *testing.T) {
-				path := r.concretePath(t, sessions[next.RoleTeacher].AccessToken)
+				path := r.concretePath(t, sessions[next.RoleTeacher].AccessToken, sessions[next.RoleStudent].AccessToken)
 				status, raw := call(t, r.server(t), r.Method, path, s.AccessToken, r.body())
 				if r.allows(role) {
 					require.Equalf(t, r.OK, status, "%s", raw)
@@ -294,4 +342,45 @@ func TestSeededMaterial(t *testing.T) {
 	require.Contains(t, signed.URL, "materials/"+next.MaterialFractionsID+"/files/"+next.MaterialFractionsFileID)
 	require.Contains(t, signed.URL, "X-Amz-Signature=", "la firma va en la consulta")
 	require.NotEmpty(t, signed.ExpiresAt)
+}
+
+// TestSeededAssessmentsAndTheirLimits afirma lo que la HU-02.2 siembra para la
+// estudiante: su lista trae las cinco evaluaciones de 5to A y cada una de E-3,
+// E-4 y E-5 responde a `start` con el 409 de su límite, sin recrear la base.
+func TestSeededAssessmentsAndTheirLimits(t *testing.T) {
+	student := exchange(t, next.StudentEmail)
+
+	status, raw := call(t, learning(t), http.MethodGet, assignedAssessmentsPath, student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var list struct {
+		Assessments []struct {
+			Assessment struct {
+				ID string `json:"id"`
+			} `json:"assessment"`
+		} `json:"assessments"`
+		Total int `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &list), "%s", raw)
+	var ids []string
+	for _, row := range list.Assessments {
+		ids = append(ids, row.Assessment.ID)
+	}
+	require.ElementsMatch(t, []string{next.AssessmentFractionsID, next.AssessmentTimedID, next.AssessmentClosedID,
+		next.AssessmentReadingID, next.AssessmentIntegersID}, ids, "%s", raw)
+	require.Equal(t, 5, list.Total)
+
+	for assessmentID, code := range map[string]string{
+		next.AssessmentClosedID:   "ATTEMPT_WINDOW_CLOSED",
+		next.AssessmentReadingID:  "ASSESSMENT_ALREADY_PASSED",
+		next.AssessmentIntegersID: "ATTEMPT_MAX_REACHED",
+	} {
+		path := strings.Replace(assessmentStartPath, ":id", assessmentID, 1)
+		status, raw := call(t, learning(t), http.MethodPost, path, student.AccessToken, nil)
+		require.Equalf(t, http.StatusConflict, status, "%s: %s", assessmentID, raw)
+		var out struct {
+			Code string `json:"code"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
+		require.Equalf(t, code, out.Code, "%s: %s", assessmentID, raw)
+	}
 }
