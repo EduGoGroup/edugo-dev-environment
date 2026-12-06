@@ -293,14 +293,24 @@ var bundleExpectations = map[string]screenExpectation{
 		rendering:     next.RenderingCombined,
 		actionsPrefix: next.PermAssessmentsStudentAttempt,
 	},
+	next.ScreenAssessmentResultKey: {
+		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "item_path", "attempts_path", "sections", "result"},
+		slotValues: map[string]string{
+			"api_prefix":    `"learning"`,
+			"item_path":     `"` + next.AttemptResultsPath + `"`,
+			"attempts_path": `"` + next.MyAttemptsPath + `"`,
+			"sections":      `[]`,
+		},
+		apiBasePath: next.AttemptsAPIBasePath,
+	},
 }
 
-// TestBundleCarriesTheSixScreens afirma que el bundle del docente y el de la
-// estudiante llevan las seis pantallas de la línea (las cuatro de anuncios y
-// materiales y las dos de la toma, HU-02.2), y ninguna más, con su
+// TestBundleCarriesTheSevenScreens afirma que el bundle del docente y el de la
+// estudiante llevan las siete pantallas de la línea (las cuatro de anuncios y
+// materiales, las dos de la toma, HU-02.2, y el resultado, HU-02.3), y ninguna más, con su
 // slot_data completo y con las acciones de la plantilla resueltas a las claves
 // de la línea (ADR 0003: slot.permission).
-func TestBundleCarriesTheSixScreens(t *testing.T) {
+func TestBundleCarriesTheSevenScreens(t *testing.T) {
 	sessions := map[string]session{
 		next.RoleTeacher: teacherSession(t),
 		next.RoleStudent: exchange(t, next.StudentEmail),

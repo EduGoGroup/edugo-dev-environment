@@ -18,7 +18,7 @@ import (
 
 // route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
 // tres rutas del estudiante que suma la HU-02.1 y las cuatro de la toma que
-// suma la HU-02.2. Permission vacío = la ruta solo
+// suma la HU-02.2 y las dos de lectura del resultado de la HU-02.3. Permission vacío = la ruta solo
 // exige JWT. Allowed dice qué roles pasan; el resto recibe 403
 // INSUFFICIENT_PERMISSIONS. API dice qué servidor la sirve.
 type route struct {
@@ -45,6 +45,11 @@ const (
 	assessmentStartPath     = "/api/v1/assessments/:id/start"
 	attemptAnswerPath       = "/api/v1/attempts/:id/answers/:question_index"
 	attemptSubmitPath       = "/api/v1/attempts/:id/submit"
+
+	// El resultado (HU-02.3): el de un intento (el aprobado de E-4, sembrado) y
+	// los intentos de la estudiante, que «Ver mi último resultado» filtra.
+	attemptResultsPath = "/api/v1/attempts/:id/results"
+	myAttemptsPath     = "/api/v1/me/attempts"
 )
 
 var (
@@ -80,6 +85,9 @@ var routeTable = []route{
 	{apiLearning, http.MethodPost, assessmentStartPath, next.PermAssessmentsStudentAttempt, http.StatusCreated, studentOnly},
 	{apiLearning, http.MethodPut, attemptAnswerPath, next.PermAssessmentsStudentAttempt, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodPost, attemptSubmitPath, next.PermAssessmentsStudentAttempt, http.StatusOK, studentOnly},
+	// Las del resultado (HU-02.3), las dos de lectura.
+	{apiLearning, http.MethodGet, attemptResultsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, myAttemptsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
 }
 
 // server devuelve el servidor que sirve la ruta.
@@ -102,6 +110,8 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) s
 		switch r.Path {
 		case assessmentStartPath:
 			return strings.Replace(path, ":id", next.AssessmentFractionsID, 1)
+		case attemptResultsPath:
+			return strings.Replace(path, ":id", next.AttemptReadingPassedID, 1)
 		case attemptAnswerPath, attemptSubmitPath:
 			path = strings.Replace(path, ":question_index", "0", 1)
 			return strings.Replace(path, ":id", openAttempt(t, studentBearer), 1)
@@ -383,4 +393,59 @@ func TestSeededAssessmentsAndTheirLimits(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
 		require.Equalf(t, code, out.Code, "%s: %s", assessmentID, raw)
 	}
+}
+
+// TestSeededResultOfE4 afirma el resultado que la HU-02.3 pinta en la receta B:
+// el intento aprobado de E-4 trae, por respuesta, el resultado que deriva el
+// servidor (una correcta, una incorrecta con la correcta, una parcial con el
+// comentario de la docente y una cancelada), `passed` verdadero y el
+// comentario general; y `/me/attempts` de E-4 lo da cerrado.
+func TestSeededResultOfE4(t *testing.T) {
+	student := exchange(t, next.StudentEmail)
+
+	path := strings.Replace(attemptResultsPath, ":id", next.AttemptReadingPassedID, 1)
+	status, raw := call(t, learning(t), http.MethodGet, path, student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var result struct {
+		Attempt struct {
+			Status          string  `json:"status"`
+			Passed          *bool   `json:"passed"`
+			TeacherFeedback *string `json:"teacher_feedback"`
+		} `json:"attempt"`
+		Answers []struct {
+			Outcome       string  `json:"outcome"`
+			CorrectAnswer *string `json:"correct_answer"`
+			Feedback      *string `json:"feedback"`
+			ReviewSource  *string `json:"review_source"`
+		} `json:"answers"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &result), "%s", raw)
+	require.Equal(t, "completed", result.Attempt.Status)
+	require.NotNil(t, result.Attempt.Passed)
+	require.True(t, *result.Attempt.Passed)
+	require.NotNil(t, result.Attempt.TeacherFeedback)
+	require.Equal(t, next.ReadingAttemptFeedback, *result.Attempt.TeacherFeedback)
+	var outcomes []string
+	for _, answer := range result.Answers {
+		outcomes = append(outcomes, answer.Outcome)
+		require.Nil(t, answer.ReviewSource, "al alumno no le llega quién corrigió: %s", raw)
+	}
+	require.Equal(t, []string{"correct", "incorrect", "partial", "cancelled"}, outcomes, "%s", raw)
+	require.NotNil(t, result.Answers[1].CorrectAnswer, "show_correct_answers: la incorrecta trae la correcta")
+	require.NotNil(t, result.Answers[2].Feedback)
+	require.Equal(t, next.ReadingOpenReviewFeedback, *result.Answers[2].Feedback)
+
+	status, raw = call(t, learning(t), http.MethodGet, myAttemptsPath+"?assessment_id="+next.AssessmentReadingID,
+		student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var mine struct {
+		Attempts []struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"attempts"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &mine), "%s", raw)
+	require.Len(t, mine.Attempts, 1, "%s", raw)
+	require.Equal(t, next.AttemptReadingPassedID, mine.Attempts[0].ID)
+	require.Equal(t, "completed", mine.Attempts[0].Status)
 }
