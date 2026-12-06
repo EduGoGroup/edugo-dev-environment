@@ -2,12 +2,13 @@
 
 // Package next_line_routes_test recorre la tabla «Rutas y permisos» de la ficha
 // AR-02.2 contra la línea nueva de seed (`next`): una base migrada con
-// MigrateOptions.SeedLine = "next", sin system ni playground_v2, con identity y
-// platform reales en el mismo proceso.
+// MigrateOptions.SeedLine = "next", sin system ni playground_v2, con identity,
+// platform y learning reales en el mismo proceso.
 //
-// Los anuncios los sirve platform (no academic), así que la suite solo levanta
-// esas dos APIs. Cuando una HU traiga la primera ruta de otra API, añade aquí
-// su servidor y su fila en routeTable.
+// Los anuncios los sirve platform (no academic) y los materiales del estudiante
+// (HU-02.1) learning, así que la suite levanta esas tres APIs. Cuando una HU
+// traiga la primera ruta de otra API, añade aquí su servidor y su fila en
+// routeTable.
 package next_line_routes_test
 
 import (
@@ -23,10 +24,15 @@ import (
 
 	"github.com/EduGoGroup/edugo-shared/audit"
 	"github.com/EduGoGroup/edugo-shared/logger"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/stretchr/testify/require"
 
 	"github.com/EduGoGroup/edugo-dev-environment/test/integration/internal/roleflow"
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
+	learningBuilder "github.com/edugo/edugo-api-learning/cmd/builder"
+	learningConfig "github.com/edugo/edugo-api-learning/cmd/config"
 	platformBuilder "github.com/edugo/edugo-api-platform/cmd/builder"
 	platformConfig "github.com/edugo/edugo-api-platform/cmd/config"
 )
@@ -39,6 +45,15 @@ const (
 	jwtIssuer = "edugo-test-roleflow"
 
 	codeInsufficientPermissions = "INSUFFICIENT_PERMISSIONS"
+
+	// El almacenamiento de learning en la suite: un cliente S3 que solo firma.
+	// Firmar una URL (SigV4 en la consulta) no sale a la red, así que download-url
+	// responde 200 con la clave sembrada sin MinIO; nadie descarga el objeto. El
+	// host es .invalid (RFC 2606) para que una petición real fallara en el acto.
+	storageEndpoint = "http://storage.invalid"
+	storageBucket   = "edugo-materials"
+	storageRegion   = "us-east-1"
+	storageDummyKey = "test" // edugo:not-a-secret
 )
 
 func TestMain(m *testing.M) {
@@ -80,6 +95,48 @@ func platform(t *testing.T) *httptest.Server {
 	})
 	require.NotNil(t, platformServer, "platform no arrancó")
 	return platformServer
+}
+
+var (
+	learningOnce   sync.Once
+	learningServer *httptest.Server
+)
+
+// learning devuelve el servidor de learning sobre la base de la línea, con el
+// almacenamiento que solo firma (storageEndpoint). Como platform, se construye
+// en el primer uso, cuando identity ya exportó AUTH_CONTEXT_PUBLIC_KEYS. Sin
+// Rabbit: learning degrada sus publicadores a nil.
+func learning(t *testing.T) *httptest.Server {
+	t.Helper()
+	learningOnce.Do(func() {
+		cfg := &learningConfig.Config{
+			Environment: "development",
+			Server:      learningConfig.ServerConfig{Port: 0, Host: "127.0.0.1"},
+			Auth:        learningConfig.AuthConfig{JWT: learningConfig.JWTConfig{Issuer: jwtIssuer}},
+			Storage: learningConfig.StorageConfig{S3: learningConfig.S3Config{
+				Region: storageRegion, Bucket: storageBucket, Endpoint: storageEndpoint,
+				ForcePathStyle: true, PresignExpiry: 15 * time.Minute,
+			}},
+			Logging: learningConfig.LoggingConfig{Level: "error", Format: "json"},
+			CORS: learningConfig.CORSConfig{
+				AllowedOrigins: "*",
+				AllowedMethods: "GET,POST,PUT,DELETE,OPTIONS",
+				AllowedHeaders: "Origin,Content-Type,Accept,Authorization",
+			},
+		}
+		s3Client := s3.New(s3.Options{
+			Region:       storageRegion,
+			BaseEndpoint: aws.String(storageEndpoint),
+			UsePathStyle: true,
+			Credentials:  credentials.NewStaticCredentialsProvider(storageDummyKey, storageDummyKey, ""),
+		})
+		log := &noOpLogger{}
+		c, err := learningBuilder.NewContainer(roleflow.Get().DB, s3Client, nil, log, cfg)
+		require.NoError(t, err, "learning container")
+		learningServer = httptest.NewServer(c.SetupRouter(cfg, log, "dev", "dev"))
+	})
+	require.NotNil(t, learningServer, "learning no arrancó")
+	return learningServer
 }
 
 // activeContext es el contexto activo de una sesión.

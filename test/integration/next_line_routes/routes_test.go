@@ -5,6 +5,7 @@ package next_line_routes_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -15,32 +16,80 @@ import (
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
 )
 
-// route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2.
-// Permission vacío = la ruta solo exige JWT. Allowed dice qué roles pasan; el
-// resto recibe 403 INSUFFICIENT_PERMISSIONS.
+// route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
+// tres rutas del estudiante que suma la HU-02.1. Permission vacío = la ruta solo
+// exige JWT. Allowed dice qué roles pasan; el resto recibe 403
+// INSUFFICIENT_PERMISSIONS. API dice qué servidor la sirve.
 type route struct {
+	API        string
 	Method     string
-	Path       string // con :id donde va el anuncio
+	Path       string // con :id donde va el anuncio o el material, :file_id donde va el archivo
 	Permission string
 	OK         int
 	Allowed    []string
 }
 
-const announcementsPath = "/api/v1/announcements"
+const (
+	apiPlatform = "platform"
+	apiLearning = "learning"
 
-// routeTable son las rutas de platform de la tabla. Las de identity (canje y
-// contextos) se recorren aparte porque no llevan permiso.
+	announcementsPath   = "/api/v1/announcements"
+	myMaterialsPath     = "/api/v1/me/materials"
+	materialPath        = "/api/v1/materials/:id"
+	materialDownloadURL = "/api/v1/materials/:id/files/:file_id/download-url"
+)
+
+var (
+	bothRoles   = []string{next.RoleTeacher, next.RoleStudent}
+	teacherOnly = []string{next.RoleTeacher}
+	studentOnly = []string{next.RoleStudent}
+)
+
+// routeTable son las rutas de platform y de learning de la tabla. Las de
+// identity (canje y contextos) se recorren aparte porque no llevan permiso.
 var routeTable = []route{
-	{http.MethodGet, "/api/v1/menu", "", http.StatusOK, []string{next.RoleTeacher, next.RoleStudent}},
-	{http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, []string{next.RoleTeacher, next.RoleStudent}},
-	{http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, []string{next.RoleTeacher, next.RoleStudent}},
-	{http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, []string{next.RoleTeacher, next.RoleStudent}},
-	{http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, []string{next.RoleTeacher, next.RoleStudent}},
-	{http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, []string{next.RoleTeacher}},
-	{http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, []string{next.RoleTeacher}},
-	{http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, []string{next.RoleTeacher}},
-	{http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, []string{next.RoleTeacher}},
-	{http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, []string{next.RoleTeacher}},
+	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
+	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
+	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
+	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, teacherOnly},
+	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, teacherOnly},
+	// Las del estudiante (HU-02.1). download-url da 200 porque learning firma
+	// con el almacenamiento de la suite (storageEndpoint), sin red.
+	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, materialPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, materialDownloadURL, next.PermMaterialsDownload, http.StatusOK, studentOnly},
+}
+
+// server devuelve el servidor que sirve la ruta.
+func (r route) server(t *testing.T) *httptest.Server {
+	t.Helper()
+	if r.API == apiLearning {
+		return learning(t)
+	}
+	return platform(t)
+}
+
+// concretePath pone ids reales en los marcadores: el material y el archivo
+// sembrados en learning; en platform, un anuncio propio del docente creado aquí
+// (el PUT y el DELETE lo consumen).
+func (r route) concretePath(t *testing.T, teacherBearer string) string {
+	t.Helper()
+	path := r.Path
+	if r.API == apiLearning {
+		path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
+		return strings.Replace(path, ":id", next.MaterialFractionsID, 1)
+	}
+	if strings.Contains(path, ":id") {
+		path = strings.Replace(path, ":id", createAnnouncement(t, teacherBearer), 1)
+	}
+	return path
 }
 
 func (r route) allows(role string) bool {
@@ -90,17 +139,17 @@ func TestIdentityRoutes(t *testing.T) {
 		require.Len(t, s.Schools, 2)
 	})
 
-	t.Run("student exchange resolves alone with no grants", func(t *testing.T) {
+	t.Run("student exchange resolves alone with her materials", func(t *testing.T) {
 		s := exchange(t, next.StudentEmail)
 		require.NotNil(t, s.ActiveContext, "con una escuela y un aula el canje entra directo")
 		require.Equal(t, next.RoleStudent, s.ActiveContext.RoleName)
 		require.Equal(t, next.SchoolSanIgnacioID, s.ActiveContext.SchoolID)
 		require.Equal(t, next.UnitFifthAID, s.ActiveContext.AcademicUnitID)
-		require.Empty(t, s.ActiveContext.Grants.Allow, "la estudiante no lleva grants hasta la HU-02.1")
-		// Medición 5 de la ficha: el rol y la escuela no traen landing, así que
-		// la cascada cae en el valor por defecto de identity, que no es una
-		// pantalla de la línea. El cliente Rust no lo lee; lo corrige la HU-02.1.
-		require.Equal(t, "dashboard-home", s.ActiveContext.Landing)
+		// HU-02.1: los dos grants de sus materiales y su lista como landing (la
+		// del rol), no el `dashboard-home` por defecto de identity.
+		require.ElementsMatch(t, []string{next.PermMaterialsRead, next.PermMaterialsDownload},
+			s.ActiveContext.Grants.Allow)
+		require.Equal(t, next.ScreenMyMaterialsListKey, s.ActiveContext.Landing)
 	})
 
 	t.Run("super_admin exchange", func(t *testing.T) {
@@ -143,12 +192,8 @@ func TestRouteTable(t *testing.T) {
 	for _, r := range routeTable {
 		for role, s := range sessions {
 			t.Run(role+" "+r.Method+" "+r.Path, func(t *testing.T) {
-				path := r.Path
-				if strings.Contains(path, ":id") {
-					// El PUT y el DELETE van sobre un anuncio propio creado aquí.
-					path = strings.Replace(path, ":id", createAnnouncement(t, sessions[next.RoleTeacher].AccessToken), 1)
-				}
-				status, raw := call(t, platform(t), r.Method, path, s.AccessToken, r.body())
+				path := r.concretePath(t, sessions[next.RoleTeacher].AccessToken)
+				status, raw := call(t, r.server(t), r.Method, path, s.AccessToken, r.body())
 				if r.allows(role) {
 					require.Equalf(t, r.OK, status, "%s", raw)
 					return
@@ -197,4 +242,56 @@ func TestRouteTableBitesWithoutTheGrant(t *testing.T) {
 
 	status, raw := call(t, platform(t), http.MethodGet, announcementsPath, teacher.AccessToken, nil)
 	requireDenied(t, "docente sin el grant de lectura", status, raw)
+}
+
+// TestSeededMaterial afirma lo que la HU-02.1 siembra para la estudiante: su
+// lista trae exactamente el material de Matemáticas de 5to A, su detalle lista
+// el archivo, y la URL firmada apunta a la clave sembrada de ese archivo.
+func TestSeededMaterial(t *testing.T) {
+	student := exchange(t, next.StudentEmail)
+
+	status, raw := call(t, learning(t), http.MethodGet, myMaterialsPath, student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var list struct {
+		Materials []struct {
+			ID        string `json:"id"`
+			FileCount int    `json:"file_count"`
+		} `json:"materials"`
+		Total int `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &list), "%s", raw)
+	require.Len(t, list.Materials, 1, "%s", raw)
+	require.Equal(t, next.MaterialFractionsID, list.Materials[0].ID)
+	require.Equal(t, 1, list.Materials[0].FileCount)
+	require.Equal(t, 1, list.Total)
+
+	path := strings.Replace(materialPath, ":id", next.MaterialFractionsID, 1)
+	status, raw = call(t, learning(t), http.MethodGet, path, student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var detail struct {
+		ID    string `json:"id"`
+		Files []struct {
+			ID       string `json:"id"`
+			FileType string `json:"file_type"`
+		} `json:"files"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &detail), "%s", raw)
+	require.Equal(t, next.MaterialFractionsID, detail.ID)
+	require.Len(t, detail.Files, 1, "%s", raw)
+	require.Equal(t, next.MaterialFractionsFileID, detail.Files[0].ID)
+	require.Equal(t, "application/pdf", detail.Files[0].FileType)
+
+	path = strings.Replace(strings.Replace(materialDownloadURL, ":file_id", next.MaterialFractionsFileID, 1),
+		":id", next.MaterialFractionsID, 1)
+	status, raw = call(t, learning(t), http.MethodGet, path, student.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var signed struct {
+		URL       string `json:"url"`
+		ExpiresAt string `json:"expires_at"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &signed), "%s", raw)
+	require.True(t, strings.HasPrefix(signed.URL, storageEndpoint+"/"+storageBucket+"/"), signed.URL)
+	require.Contains(t, signed.URL, "materials/"+next.MaterialFractionsID+"/files/"+next.MaterialFractionsFileID)
+	require.Contains(t, signed.URL, "X-Amz-Signature=", "la firma va en la consulta")
+	require.NotEmpty(t, signed.ExpiresAt)
 }
