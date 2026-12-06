@@ -9,8 +9,12 @@ require (
 	github.com/EduGoGroup/edugo-shared/common v0.900.6
 	github.com/EduGoGroup/edugo-shared/logger v0.900.1
 	github.com/EduGoGroup/identity-shared/auth v0.3.2
+	github.com/aws/aws-sdk-go-v2 v1.48.0
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.0
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.114.10
 	github.com/edugo/edugo-api-academic v0.0.0
 	github.com/edugo/edugo-api-identity v0.0.0
+	github.com/edugo/edugo-api-learning v0.0.0
 	github.com/edugo/edugo-api-platform v0.0.0
 	github.com/google/uuid v1.6.0
 	github.com/stretchr/testify v1.12.1
@@ -26,13 +30,25 @@ require (
 	github.com/EduGoGroup/edugo-shared/cache/redis v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/config v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/export v0.900.0 // indirect
+	github.com/EduGoGroup/edugo-shared/messaging/events v0.900.4 // indirect
+	github.com/EduGoGroup/edugo-shared/messaging/rabbit v0.900.2 // indirect
 	github.com/EduGoGroup/edugo-shared/metrics v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/middleware/gin v0.900.4 // indirect
 	github.com/EduGoGroup/edugo-shared/repository v0.900.2 // indirect
 	github.com/EduGoGroup/edugo-shared/screenconfig v0.900.1 // indirect
+	github.com/EduGoGroup/edugo-shared/textmatch v0.900.2 // indirect
 	github.com/EduGoGroup/edugo-shared/tracer v0.900.0 // indirect
 	github.com/KyleBanks/depth v1.2.1 // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.12 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.25 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.13 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.12 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.12 // indirect
+	github.com/aws/smithy-go v1.28.9 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.4 // indirect
 	github.com/bytedance/sonic/loader v0.5.2 // indirect
@@ -107,6 +123,7 @@ require (
 	github.com/power-devops/perfstat v0.0.0-20240221224432-82ca36839d55 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.63.0 // indirect
+	github.com/rabbitmq/amqp091-go v1.16.0 // indirect
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
@@ -124,7 +141,7 @@ require (
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.2 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	go.mongodb.org/mongo-driver/v2 v2.9.1 // indirect
+	go.mongodb.org/mongo-driver/v2 v2.10.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/bridges/otelslog v0.21.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin v0.72.0 // indirect
@@ -163,5 +180,6 @@ require (
 replace (
 	github.com/edugo/edugo-api-academic => ../../edugo-api-academic
 	github.com/edugo/edugo-api-identity => ../../edugo-api-identity
+	github.com/edugo/edugo-api-learning => ../../edugo-api-learning
 	github.com/edugo/edugo-api-platform => ../../edugo-api-platform
 )
