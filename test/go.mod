@@ -1,9 +1,9 @@
 module github.com/EduGoGroup/edugo-dev-environment/test
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.38
+	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.41
 	github.com/EduGoGroup/edugo-shared/audit v0.900.1
 	github.com/EduGoGroup/edugo-shared/auth v0.900.5
 	github.com/EduGoGroup/edugo-shared/common v0.900.6
@@ -162,9 +162,9 @@ require (
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/arch v0.31.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
