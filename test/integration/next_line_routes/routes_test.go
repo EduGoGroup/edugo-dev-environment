@@ -17,10 +17,11 @@ import (
 )
 
 // route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
-// tres rutas del estudiante que suma la HU-02.1 y las cuatro de la toma que
-// suma la HU-02.2 y las dos de lectura del resultado de la HU-02.3. Permission vacío = la ruta solo
-// exige JWT. Allowed dice qué roles pasan; el resto recibe 403
-// INSUFFICIENT_PERMISSIONS. API dice qué servidor la sirve.
+// tres rutas del estudiante que suma la HU-02.1, las cuatro de la toma que suma
+// la HU-02.2, las dos de lectura del resultado de la HU-02.3 y las dos de
+// revisión docente de la HU-02.5. Permission vacío = la ruta solo exige JWT.
+// Allowed dice qué roles pasan; el resto recibe 403 INSUFFICIENT_PERMISSIONS.
+// API dice qué servidor la sirve.
 type route struct {
 	API        string
 	Method     string
@@ -50,6 +51,12 @@ const (
 	// los intentos de la estudiante, que «Ver mi último resultado» filtra.
 	attemptResultsPath = "/api/v1/attempts/:id/results"
 	myAttemptsPath     = "/api/v1/me/attempts"
+
+	// Revisión docente (HU-02.5): la lista de evaluaciones del docente (acotada
+	// por autoría si el token trae `content.assessments.create`, propuesta 2) y
+	// la lista hija de intentos de una evaluación.
+	assessmentsPath        = "/api/v1/assessments"
+	assessmentAttemptsPath = "/api/v1/assessments/:id/attempts"
 )
 
 var (
@@ -88,6 +95,9 @@ var routeTable = []route{
 	// Las del resultado (HU-02.3), las dos de lectura.
 	{apiLearning, http.MethodGet, attemptResultsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodGet, myAttemptsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
+	// Las de revisión docente (HU-02.5).
+	{apiLearning, http.MethodGet, assessmentsPath, next.PermAssessmentsRead, http.StatusOK, teacherOnly},
+	{apiLearning, http.MethodGet, assessmentAttemptsPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 }
 
 // server devuelve el servidor que sirve la ruta.
@@ -112,6 +122,8 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) s
 			return strings.Replace(path, ":id", next.AssessmentFractionsID, 1)
 		case attemptResultsPath:
 			return strings.Replace(path, ":id", next.AttemptReadingPassedID, 1)
+		case assessmentAttemptsPath:
+			return strings.Replace(path, ":id", next.AssessmentReviewID, 1)
 		case attemptAnswerPath, attemptSubmitPath:
 			path = strings.Replace(path, ":question_index", "0", 1)
 			return strings.Replace(path, ":id", openAttempt(t, studentBearer), 1)
@@ -220,7 +232,10 @@ func TestIdentityRoutes(t *testing.T) {
 	}
 	require.Equal(t, next.ScreenAnnouncementsListKey, sessions[next.RoleTeacher].ActiveContext.Landing)
 	require.ElementsMatch(t,
-		[]string{next.PermAnnouncementsRead, next.PermAnnouncementsCreate, next.PermAnnouncementsUpdate, next.PermAnnouncementsDelete},
+		[]string{
+			next.PermAnnouncementsRead, next.PermAnnouncementsCreate, next.PermAnnouncementsUpdate, next.PermAnnouncementsDelete,
+			next.PermAssessmentsRead, next.PermAssessmentsReview, next.PermAssessmentsCreate,
+		},
 		sessions[next.RoleTeacher].ActiveContext.Grants.Allow)
 
 	for role, s := range sessions {
@@ -354,9 +369,10 @@ func TestSeededMaterial(t *testing.T) {
 	require.NotEmpty(t, signed.ExpiresAt)
 }
 
-// TestSeededAssessmentsAndTheirLimits afirma lo que la HU-02.2 siembra para la
-// estudiante: su lista trae las cinco evaluaciones de 5to A y cada una de E-3,
-// E-4 y E-5 responde a `start` con el 409 de su límite, sin recrear la base.
+// TestSeededAssessmentsAndTheirLimits afirma lo que siembran la HU-02.2 y la
+// HU-02.5 (R-146) para la estudiante: su lista trae las seis evaluaciones de
+// 5to A y cada una de E-3, E-4 y E-5 responde a `start` con el 409 de su
+// límite, sin recrear la base.
 func TestSeededAssessmentsAndTheirLimits(t *testing.T) {
 	student := exchange(t, next.StudentEmail)
 
@@ -375,9 +391,11 @@ func TestSeededAssessmentsAndTheirLimits(t *testing.T) {
 	for _, row := range list.Assessments {
 		ids = append(ids, row.Assessment.ID)
 	}
-	require.ElementsMatch(t, []string{next.AssessmentFractionsID, next.AssessmentTimedID, next.AssessmentClosedID,
-		next.AssessmentReadingID, next.AssessmentIntegersID}, ids, "%s", raw)
-	require.Equal(t, 5, list.Total)
+	require.ElementsMatch(t, []string{
+		next.AssessmentFractionsID, next.AssessmentTimedID, next.AssessmentClosedID,
+		next.AssessmentReadingID, next.AssessmentIntegersID, next.AssessmentReviewID,
+	}, ids, "%s", raw)
+	require.Equal(t, 6, list.Total)
 
 	for assessmentID, code := range map[string]string{
 		next.AssessmentClosedID:   "ATTEMPT_WINDOW_CLOSED",
@@ -448,4 +466,65 @@ func TestSeededResultOfE4(t *testing.T) {
 	require.Len(t, mine.Attempts, 1, "%s", raw)
 	require.Equal(t, next.AttemptReadingPassedID, mine.Attempts[0].ID)
 	require.Equal(t, "completed", mine.Attempts[0].Status)
+}
+
+// TestSeededTeacherReviewAssessments afirma lo que la HU-02.5 siembra para la
+// docente: `GET /api/v1/assessments` trae sus seis evaluaciones (incluida
+// «Evaluación de geometría»), `GET /api/v1/assessments/:id/attempts` con
+// `pending_review` y sin filtro trae los dos intentos de relleno, con
+// `completed` responde `200 []`, y una evaluación inexistente responde `200 []`
+// (pregunta abierta a de la ficha).
+func TestSeededTeacherReviewAssessments(t *testing.T) {
+	teacher := teacherSession(t)
+
+	status, raw := call(t, learning(t), http.MethodGet, assessmentsPath+"?page=1&limit=20", teacher.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var list struct {
+		Assessments []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"assessments"`
+		Total int `json:"total"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &list), "%s", raw)
+	require.Equal(t, 6, list.Total, "%s", raw)
+	var foundReview bool
+	for _, a := range list.Assessments {
+		if a.ID == next.AssessmentReviewID && a.Title == next.ReviewAssessmentTitle {
+			foundReview = true
+		}
+	}
+	require.True(t, foundReview, "falta Evaluación de geometría en %s", raw)
+
+	base := strings.Replace(assessmentAttemptsPath, ":id", next.AssessmentReviewID, 1)
+	status, raw = call(t, learning(t), http.MethodGet, base+"?status=pending_review", teacher.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var pending []struct {
+		ID          string `json:"id"`
+		Status      string `json:"status"`
+		ReviewStage string `json:"review_stage"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &pending), "%s", raw)
+	require.Len(t, pending, 2, "%s", raw)
+	require.ElementsMatch(t, []string{next.AttemptReviewMateoID, next.AttemptReviewValentinaID},
+		[]string{pending[0].ID, pending[1].ID})
+	for _, item := range pending {
+		require.Equal(t, "pending_review", item.Status)
+		require.NotEqual(t, "ai_reviewed", item.ReviewStage, "el seed no siembra revisión de IA")
+	}
+
+	status, raw = call(t, learning(t), http.MethodGet, base+"?status=completed", teacher.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	require.JSONEq(t, `[]`, string(raw))
+
+	status, raw = call(t, learning(t), http.MethodGet, base, teacher.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "%s", raw)
+	var all []map[string]any
+	require.NoError(t, json.Unmarshal(raw, &all), "%s", raw)
+	require.Len(t, all, 2, "%s", raw)
+
+	missingPath := strings.Replace(assessmentAttemptsPath, ":id", "00000000-0000-0000-0000-000000000099", 1)
+	status, raw = call(t, learning(t), http.MethodGet, missingPath, teacher.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "evaluación inexistente: %s", raw)
+	require.JSONEq(t, `[]`, string(raw))
 }
