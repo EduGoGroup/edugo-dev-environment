@@ -10,7 +10,7 @@ CMD_PKG     := ./cmd
 TEST_PKG    := ./tests
 GO          := go
 LDFLAGS     := -ldflags="-s -w"
-GO_VERSION  := 1.27.4
+GO_VERSION  := 1.27.5
 LINT_VERSION := v2.14.0
 GOVULNCHECK_VERSION := v1.9.0
 
