@@ -91,9 +91,11 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 // TestEveryScreenPointsAtARouteOfTheTable afirma que cada ruta que una
 // instancia declara es una ruta de la tabla. Por SDUI total: su api_base_path,
 // o el api_base_path con su item_path cuando lo trae (el detalle no lista), y
-// el download_path de sus archivos cuando lo trae. Por la vía combinada (la
-// toma, HU-02.2): cada una de sus rutas explícitas (start_path, answer_path y
-// submit_path). Y que su permiso es una clave que exige alguna ruta de la tabla.
+// el download_path de sus archivos cuando lo trae. Por la vía combinada: exige
+// por nombre las tres rutas de la toma (`start_path`, `answer_path`,
+// `submit_path`) en patrón `take`, y las tres rutas de revisión (`detail_path`,
+// `review_answer_path`, `finalize_path`) en patrón `review`. Y que su permiso
+// es una clave que exige alguna ruta de la tabla.
 func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	inTable := func(path string) bool {
 		for _, r := range routeTable {
@@ -105,6 +107,10 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	}
 
 	contract := next.BuildContract()
+	templatePattern := map[string]string{}
+	for _, tpl := range contract.Templates {
+		templatePattern[tpl.ID.String()] = tpl.Pattern
+	}
 	screensByKey := map[string]struct{ requiredPermission *string }{}
 	for _, screen := range contract.Screens {
 		screensByKey[screen.ScreenKey] = struct{ requiredPermission *string }{requiredPermission: screen.RequiredPermission}
@@ -123,16 +129,37 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 				Permission string `json:"permission"`
 				Opens      string `json:"opens"`
 			} `json:"actions_added"`
-			StartPath  string `json:"start_path"`
-			AnswerPath string `json:"answer_path"`
-			SubmitPath string `json:"submit_path"`
+			StartPath        string `json:"start_path"`
+			AnswerPath       string `json:"answer_path"`
+			SubmitPath       string `json:"submit_path"`
+			DetailPath       string `json:"detail_path"`
+			ReviewAnswerPath string `json:"review_answer_path"`
+			FinalizePath     string `json:"finalize_path"`
 		}
 		require.NoError(t, json.Unmarshal(screen.SlotData, &slot), screen.ScreenKey)
 
 		if slot.Rendering == next.RenderingCombined {
-			for _, path := range []string{slot.StartPath, slot.AnswerPath, slot.SubmitPath} {
-				require.NotEmptyf(t, path, "%s: la vía combinada sin una de sus rutas", screen.ScreenKey)
-				require.Truef(t, inTable(path), "%s: %q no es una ruta de la tabla", screen.ScreenKey, path)
+			pattern := templatePattern[screen.TemplateID.String()]
+			var requiredPaths map[string]string
+			switch pattern {
+			case "take":
+				requiredPaths = map[string]string{
+					"start_path":  slot.StartPath,
+					"answer_path": slot.AnswerPath,
+					"submit_path": slot.SubmitPath,
+				}
+			case "review":
+				requiredPaths = map[string]string{
+					"detail_path":        slot.DetailPath,
+					"review_answer_path": slot.ReviewAnswerPath,
+					"finalize_path":      slot.FinalizePath,
+				}
+			default:
+				t.Fatalf("%s: patrón combinado desconocido %q", screen.ScreenKey, pattern)
+			}
+			for key, path := range requiredPaths {
+				require.NotEmptyf(t, path, "%s: falta la ruta combinada %s", screen.ScreenKey, key)
+				require.Truef(t, inTable(path), "%s: %s (%q) no es una ruta de la tabla", screen.ScreenKey, key, path)
 			}
 			requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
 			continue
@@ -359,23 +386,40 @@ var bundleExpectations = map[string]screenExpectation{
 		actionsPrefix: next.PermAssessmentsReview,
 	},
 	next.ScreenAssessmentReviewDashboardKey: {
-		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "parent_param", "columns", "filters", "row_badges"},
+		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "parent_param", "columns", "filters", "row_badges", "actions"},
 		slotValues: map[string]string{
 			"api_prefix":   `"learning"`,
 			"pagination":   `"none"`,
 			"parent_param": `"assessment_id"`,
 		},
-		apiBasePath: next.AssessmentAttemptsAPIBasePath,
+		apiBasePath:   next.AssessmentAttemptsAPIBasePath,
+		actionsPrefix: next.PermAssessmentsReview,
+	},
+	next.ScreenAttemptReviewDetailKey: {
+		slotKeys: []string{
+			"rendering", "api_prefix", "detail_path", "review_answer_path", "finalize_path",
+			"points_label", "feedback_label", "teacher_feedback_label",
+			"ai_in_progress_notice", "cancelled_label", "rules", "actions",
+		},
+		slotValues: map[string]string{
+			"api_prefix":         `"learning"`,
+			"detail_path":        `"` + next.AttemptReviewDetailPath + `"`,
+			"review_answer_path": `"` + next.AttemptReviewAnswerPath + `"`,
+			"finalize_path":      `"` + next.AttemptReviewFinalizePath + `"`,
+		},
+		rendering:     next.RenderingCombined,
+		actionsPrefix: next.PermAssessmentsReview,
 	},
 }
 
-// TestBundleCarriesTheNineScreens afirma que el bundle del docente y el de la
-// estudiante llevan las nueve pantallas de la línea (las cuatro de anuncios y
-// materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, y las dos de
-// revisión docente, HU-02.5), y ninguna más, con su slot_data completo y con
-// las acciones de la plantilla resueltas a las claves de la línea (ADR 0003:
-// slot.permission).
-func TestBundleCarriesTheNineScreens(t *testing.T) {
+// TestBundleCarriesTheTenScreens afirma que el bundle del docente y el de la
+// estudiante llevan las diez pantallas de la línea (las cuatro de anuncios y
+// materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, las dos de
+// revisión docente, HU-02.5, y el detalle de calificación, HU-02.6), y ninguna
+// más, con su slot_data completo y con las acciones de la plantilla resueltas a
+// las claves de la línea (ADR 0003: slot.permission).
+func TestBundleCarriesTheTenScreens(t *testing.T) {
+	require.Len(t, bundleExpectations, 10, "la línea lleva 10 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher: teacherSession(t),
 		next.RoleStudent: exchange(t, next.StudentEmail),
