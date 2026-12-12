@@ -57,6 +57,12 @@ const (
 	// la lista hija de intentos de una evaluación.
 	assessmentsPath        = "/api/v1/assessments"
 	assessmentAttemptsPath = "/api/v1/assessments/:id/attempts"
+
+	// Calificación y cierre de revisión (HU-02.6): detalle del intento,
+	// calificación de una respuesta y cierre de la revisión.
+	attemptReviewDetailPath   = "/api/v1/attempts/:id/review"
+	attemptReviewAnswerPath   = "/api/v1/attempts/:id/answers/:answer_id/review"
+	attemptReviewFinalizePath = "/api/v1/attempts/:id/finalize"
 )
 
 var (
@@ -77,6 +83,7 @@ var routeTable = []route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, bothRoles},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, bothRoles},
 	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
@@ -98,6 +105,10 @@ var routeTable = []route{
 	// Las de revisión docente (HU-02.5).
 	{apiLearning, http.MethodGet, assessmentsPath, next.PermAssessmentsRead, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodGet, assessmentAttemptsPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
+	// Las de calificación y cierre de revisión (HU-02.6).
+	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
+	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
+	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 }
 
 // server devuelve el servidor que sirve la ruta.
@@ -124,6 +135,15 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) s
 			return strings.Replace(path, ":id", next.AttemptReadingPassedID, 1)
 		case assessmentAttemptsPath:
 			return strings.Replace(path, ":id", next.AssessmentReviewID, 1)
+		case attemptReviewDetailPath:
+			return strings.Replace(path, ":id", next.AttemptReviewMateoID, 1)
+		case attemptReviewAnswerPath:
+			attemptID, answerID := openPendingReviewAttempt(t, studentBearer, teacherBearer)
+			path = strings.Replace(path, ":answer_id", answerID, 1)
+			return strings.Replace(path, ":id", attemptID, 1)
+		case attemptReviewFinalizePath:
+			attemptID, _ := openPendingReviewAttempt(t, studentBearer, teacherBearer)
+			return strings.Replace(path, ":id", attemptID, 1)
 		case attemptAnswerPath, attemptSubmitPath:
 			path = strings.Replace(path, ":question_index", "0", 1)
 			return strings.Replace(path, ":id", openAttempt(t, studentBearer), 1)
@@ -152,6 +172,10 @@ func (r route) body() any {
 	case r.Path == attemptAnswerPath:
 		// La primera de E-1 es de opción: la respuesta es el texto de la opción.
 		return map[string]any{"answer": "2/4", "time_spent_seconds": 5}
+	case r.Path == attemptReviewAnswerPath:
+		return map[string]any{"points_awarded": 1.0, "feedback": "next_line_routes"}
+	case r.Path == attemptReviewFinalizePath:
+		return map[string]any{"teacher_feedback": "next_line_routes"}
 	case r.Path == assessmentStartPath, r.Path == attemptSubmitPath:
 		return nil
 	case r.Method == http.MethodPost && r.Path == announcementsPath:
