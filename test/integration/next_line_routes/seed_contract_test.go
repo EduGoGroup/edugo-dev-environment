@@ -50,9 +50,18 @@ func TestPermissionKeysExistEverywhere(t *testing.T) {
 	require.ElementsMatch(t, keys, seeded, "iam.permissions lleva exactamente las claves del contrato")
 }
 
+// routeScopePermissions son los grants que no exige el middleware de la ruta,
+// pero que el handler lee en el token para acotar la respuesta: `GET /assessments`
+// lee `content.assessments.create` (`IsResourceAuthor`) para mostrar solo las
+// evaluaciones propias del docente (HU-02.5, propuesta 2).
+var routeScopePermissions = map[string]string{
+	next.PermAssessmentsCreate: assessmentsPath,
+}
+
 // TestEveryGrantIsUsedByAnAllowedCell afirma que la línea no siembra un grant
-// «por si acaso»: cada uno abre al menos una celda permitida de routeTable. El
-// comodín de super_admin queda exento (nadie entra con él).
+// «por si acaso»: cada uno abre al menos una celda permitida de routeTable (o
+// acota una ruta permitida en routeScopePermissions). El comodín de super_admin
+// queda exento (nadie entra con él).
 func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 	contract := next.BuildContract()
 	roleNames := map[string]string{}
@@ -66,8 +75,12 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 		}
 		role := roleNames[grant.RoleID.String()]
 		used := false
+		scopedPath := routeScopePermissions[grant.Pattern]
 		for _, r := range routeTable {
-			if r.Permission == grant.Pattern && r.allows(role) {
+			if !r.allows(role) {
+				continue
+			}
+			if r.Permission == grant.Pattern || (scopedPath != "" && r.Path == scopedPath) {
 				used = true
 			}
 		}
@@ -91,7 +104,13 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 		return false
 	}
 
-	for _, screen := range next.BuildContract().Screens {
+	contract := next.BuildContract()
+	screensByKey := map[string]struct{ requiredPermission *string }{}
+	for _, screen := range contract.Screens {
+		screensByKey[screen.ScreenKey] = struct{ requiredPermission *string }{requiredPermission: screen.RequiredPermission}
+	}
+
+	for _, screen := range contract.Screens {
 		var slot struct {
 			Rendering   string `json:"rendering"`
 			APIBasePath string `json:"api_base_path"`
@@ -99,6 +118,11 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 			Files       *struct {
 				DownloadPath string `json:"download_path"`
 			} `json:"files"`
+			ActionsAdded []struct {
+				ID         string `json:"id"`
+				Permission string `json:"permission"`
+				Opens      string `json:"opens"`
+			} `json:"actions_added"`
 			StartPath  string `json:"start_path"`
 			AnswerPath string `json:"answer_path"`
 			SubmitPath string `json:"submit_path"`
@@ -125,6 +149,18 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 		if slot.Files != nil {
 			download := slot.APIBasePath + routePattern(slot.Files.DownloadPath)
 			require.Truef(t, inTable(download), "%s: %q no es una ruta de la tabla", screen.ScreenKey, download)
+		}
+
+		for _, act := range slot.ActionsAdded {
+			if act.Opens == "" {
+				continue
+			}
+			target, ok := screensByKey[act.Opens]
+			require.Truef(t, ok, "%s: acción %q abre pantalla %q fuera del contrato", screen.ScreenKey, act.ID, act.Opens)
+			require.NotNilf(t, target.requiredPermission, "%s: pantalla destino %q sin required_permission", screen.ScreenKey, act.Opens)
+			require.Equalf(t, *target.requiredPermission, act.Permission,
+				"%s: acción %q pide permiso %q pero %q exige %q",
+				screen.ScreenKey, act.ID, act.Permission, act.Opens, *target.requiredPermission)
 		}
 
 		requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
@@ -179,8 +215,9 @@ type menuItem struct {
 }
 
 // TestMenuPerRole afirma el menú de cada rol: el docente ve Académico ›
-// Anuncios y la estudiante Contenido › Materiales (HU-02.1) y Mis evaluaciones
-// (HU-02.2), en ese orden, con las claves y los iconos del seed.
+// Anuncios y Contenido › Evaluaciones (HU-02.5), y la estudiante Contenido ›
+// Materiales (HU-02.1) y Mis evaluaciones (HU-02.2), en ese orden, con las
+// claves y los iconos del seed.
 func TestMenuPerRole(t *testing.T) {
 	menuOf := func(bearer string) []menuItem {
 		status, raw := call(t, platform(t), http.MethodGet, "/api/v1/menu", bearer, nil)
@@ -191,24 +228,31 @@ func TestMenuPerRole(t *testing.T) {
 		require.NoError(t, json.Unmarshal(raw, &out))
 		return out.Items
 	}
-	requireOneBranch := func(items []menuItem, root, rootName, rootIcon string, leaves ...menuItem) {
+	requireBranch := func(branch menuItem, root, rootName, rootIcon string, leaves ...menuItem) {
 		t.Helper()
-		require.Len(t, items, 1)
-		require.Equal(t, root, items[0].Key)
-		require.Equal(t, rootName, items[0].DisplayName)
-		require.Equal(t, rootIcon, items[0].Icon)
-		require.Len(t, items[0].Children, len(leaves))
+		require.Equal(t, root, branch.Key)
+		require.Equal(t, rootName, branch.DisplayName)
+		require.Equal(t, rootIcon, branch.Icon)
+		require.Len(t, branch.Children, len(leaves))
 		for i, leaf := range leaves {
-			require.Equal(t, leaf.Key, items[0].Children[i].Key)
-			require.Equal(t, leaf.DisplayName, items[0].Children[i].DisplayName)
-			require.Equal(t, leaf.Icon, items[0].Children[i].Icon)
+			require.Equal(t, leaf.Key, branch.Children[i].Key)
+			require.Equal(t, leaf.DisplayName, branch.Children[i].DisplayName)
+			require.Equal(t, leaf.Icon, branch.Children[i].Icon)
 		}
 	}
 
-	requireOneBranch(menuOf(teacherSession(t).AccessToken),
+	teacherMenu := menuOf(teacherSession(t).AccessToken)
+	require.Len(t, teacherMenu, 2)
+	requireBranch(teacherMenu[0],
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
-	requireOneBranch(menuOf(exchange(t, next.StudentEmail).AccessToken),
+	requireBranch(teacherMenu[1],
+		next.ResourceContentKey, "Contenido", "book-open",
+		menuItem{Key: next.ResourceAssessmentsKey, DisplayName: "Evaluaciones", Icon: "clipboard"})
+
+	studentMenu := menuOf(exchange(t, next.StudentEmail).AccessToken)
+	require.Len(t, studentMenu, 1)
+	requireBranch(studentMenu[0],
 		next.ResourceContentKey, "Contenido", "book-open",
 		menuItem{Key: next.ResourceMaterialsKey, DisplayName: "Materiales", Icon: "book"},
 		menuItem{Key: next.ResourceAssessmentsStudentKey, DisplayName: "Mis evaluaciones", Icon: "clipboard"})
@@ -303,14 +347,35 @@ var bundleExpectations = map[string]screenExpectation{
 		},
 		apiBasePath: next.AttemptsAPIBasePath,
 	},
+	next.ScreenAssessmentsManagementListKey: {
+		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "items_key", "total_key", "columns", "actions"},
+		slotValues: map[string]string{
+			"api_prefix": `"learning"`,
+			"pagination": `{"page_param": "page", "size_param": "limit", "size": 20}`,
+			"items_key":  `"assessments"`,
+			"total_key":  `"total"`,
+		},
+		apiBasePath:   next.AssessmentsAPIBasePath,
+		actionsPrefix: next.PermAssessmentsReview,
+	},
+	next.ScreenAssessmentReviewDashboardKey: {
+		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "parent_param", "columns", "filters", "row_badges"},
+		slotValues: map[string]string{
+			"api_prefix":   `"learning"`,
+			"pagination":   `"none"`,
+			"parent_param": `"assessment_id"`,
+		},
+		apiBasePath: next.AssessmentAttemptsAPIBasePath,
+	},
 }
 
-// TestBundleCarriesTheSevenScreens afirma que el bundle del docente y el de la
-// estudiante llevan las siete pantallas de la línea (las cuatro de anuncios y
-// materiales, las dos de la toma, HU-02.2, y el resultado, HU-02.3), y ninguna más, con su
-// slot_data completo y con las acciones de la plantilla resueltas a las claves
-// de la línea (ADR 0003: slot.permission).
-func TestBundleCarriesTheSevenScreens(t *testing.T) {
+// TestBundleCarriesTheNineScreens afirma que el bundle del docente y el de la
+// estudiante llevan las nueve pantallas de la línea (las cuatro de anuncios y
+// materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, y las dos de
+// revisión docente, HU-02.5), y ninguna más, con su slot_data completo y con
+// las acciones de la plantilla resueltas a las claves de la línea (ADR 0003:
+// slot.permission).
+func TestBundleCarriesTheNineScreens(t *testing.T) {
 	sessions := map[string]session{
 		next.RoleTeacher: teacherSession(t),
 		next.RoleStudent: exchange(t, next.StudentEmail),
