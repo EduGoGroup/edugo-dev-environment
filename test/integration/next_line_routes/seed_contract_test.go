@@ -91,10 +91,11 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 // TestEveryScreenPointsAtARouteOfTheTable afirma que cada ruta que una
 // instancia declara es una ruta de la tabla. Por SDUI total: su api_base_path,
 // o el api_base_path con su item_path cuando lo trae (el detalle no lista), y
-// el download_path de sus archivos cuando lo trae. Por la vía combinada (la
-// toma, HU-02.2, y la revisión de un intento, HU-02.6): cada una de sus rutas
-// explícitas (`*_path`). Y que su permiso es una clave que exige alguna ruta
-// de la tabla.
+// el download_path de sus archivos cuando lo trae. Por la vía combinada: exige
+// por nombre las tres rutas de la toma (`start_path`, `answer_path`,
+// `submit_path`) en patrón `take`, y las tres rutas de revisión (`detail_path`,
+// `review_answer_path`, `finalize_path`) en patrón `review`. Y que su permiso
+// es una clave que exige alguna ruta de la tabla.
 func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	inTable := func(path string) bool {
 		for _, r := range routeTable {
@@ -106,6 +107,10 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	}
 
 	contract := next.BuildContract()
+	templatePattern := map[string]string{}
+	for _, tpl := range contract.Templates {
+		templatePattern[tpl.ID.String()] = tpl.Pattern
+	}
 	screensByKey := map[string]struct{ requiredPermission *string }{}
 	for _, screen := range contract.Screens {
 		screensByKey[screen.ScreenKey] = struct{ requiredPermission *string }{requiredPermission: screen.RequiredPermission}
@@ -124,24 +129,38 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 				Permission string `json:"permission"`
 				Opens      string `json:"opens"`
 			} `json:"actions_added"`
+			StartPath        string `json:"start_path"`
+			AnswerPath       string `json:"answer_path"`
+			SubmitPath       string `json:"submit_path"`
+			DetailPath       string `json:"detail_path"`
+			ReviewAnswerPath string `json:"review_answer_path"`
+			FinalizePath     string `json:"finalize_path"`
 		}
 		require.NoError(t, json.Unmarshal(screen.SlotData, &slot), screen.ScreenKey)
 
 		if slot.Rendering == next.RenderingCombined {
-			var rawSlot map[string]json.RawMessage
-			require.NoError(t, json.Unmarshal(screen.SlotData, &rawSlot), screen.ScreenKey)
-			found := 0
-			for key, value := range rawSlot {
-				if !strings.HasSuffix(key, "_path") {
-					continue
+			pattern := templatePattern[screen.TemplateID.String()]
+			var requiredPaths map[string]string
+			switch pattern {
+			case "take":
+				requiredPaths = map[string]string{
+					"start_path":  slot.StartPath,
+					"answer_path": slot.AnswerPath,
+					"submit_path": slot.SubmitPath,
 				}
-				var path string
-				require.NoError(t, json.Unmarshal(value, &path), "%s: %s", screen.ScreenKey, key)
-				require.NotEmptyf(t, path, "%s: %s vacío", screen.ScreenKey, key)
-				require.Truef(t, inTable(path), "%s: %s (%q) no es una ruta de la tabla", screen.ScreenKey, key, path)
-				found++
+			case "review":
+				requiredPaths = map[string]string{
+					"detail_path":        slot.DetailPath,
+					"review_answer_path": slot.ReviewAnswerPath,
+					"finalize_path":      slot.FinalizePath,
+				}
+			default:
+				t.Fatalf("%s: patrón combinado desconocido %q", screen.ScreenKey, pattern)
 			}
-			require.Positivef(t, found, "%s: la vía combinada sin rutas *_path", screen.ScreenKey)
+			for key, path := range requiredPaths {
+				require.NotEmptyf(t, path, "%s: falta la ruta combinada %s", screen.ScreenKey, key)
+				require.Truef(t, inTable(path), "%s: %s (%q) no es una ruta de la tabla", screen.ScreenKey, key, path)
+			}
 			requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
 			continue
 		}
@@ -379,8 +398,8 @@ var bundleExpectations = map[string]screenExpectation{
 	next.ScreenAttemptReviewDetailKey: {
 		slotKeys: []string{
 			"rendering", "api_prefix", "detail_path", "review_answer_path", "finalize_path",
-			"points_label", "feedback_label", "grade_label", "teacher_feedback_label",
-			"finalize_label", "ai_in_progress_notice", "cancelled_label", "rules", "actions",
+			"points_label", "feedback_label", "teacher_feedback_label",
+			"ai_in_progress_notice", "cancelled_label", "rules", "actions",
 		},
 		slotValues: map[string]string{
 			"api_prefix":         `"learning"`,
