@@ -3,12 +3,12 @@
 // Package next_line_routes_test recorre la tabla «Rutas y permisos» de la ficha
 // AR-02.2 contra la línea nueva de seed (`next`): una base migrada con
 // MigrateOptions.SeedLine = "next", sin system ni playground_v2, con identity,
-// platform y learning reales en el mismo proceso.
+// platform, learning y academic reales en el mismo proceso.
 //
-// Los anuncios los sirve platform (no academic) y los materiales del estudiante
-// (HU-02.1) learning, así que la suite levanta esas tres APIs. Cuando una HU
-// traiga la primera ruta de otra API, añade aquí su servidor y su fila en
-// routeTable.
+// Los anuncios los sirve platform (no academic), los materiales y evaluaciones
+// (HU-02.1 a HU-02.6) learning, y las rutas de acudido (AR-03.1) academic, así
+// que la suite levanta esas cuatro APIs. Cuando una HU traiga la primera ruta
+// de otra API, añade aquí su servidor y su fila en routeTable.
 package next_line_routes_test
 
 import (
@@ -141,11 +141,14 @@ func learning(t *testing.T) *httptest.Server {
 
 // activeContext es el contexto activo de una sesión.
 type activeContext struct {
-	RoleName       string          `json:"role_name"`
-	SchoolID       string          `json:"school_id"`
-	AcademicUnitID string          `json:"academic_unit_id"`
-	Landing        string          `json:"landing"`
-	Grants         roleflow.Grants `json:"grants"`
+	RoleName         string          `json:"role_name"`
+	SchoolID         string          `json:"school_id"`
+	AcademicUnitID   string          `json:"academic_unit_id"`
+	AcademicUnitName string          `json:"academic_unit_name"`
+	Landing          string          `json:"landing"`
+	Grants           roleflow.Grants `json:"grants"`
+	SubjectStudentID string          `json:"subject_student_id"`
+	ActorMode        string          `json:"actor_mode"`
 }
 
 // session es lo que la suite usa de un canje o de un cambio de contexto. El
@@ -156,8 +159,9 @@ type session struct {
 	Schools     []struct {
 		ID string `json:"id"`
 	} `json:"schools"`
-	ActiveContext *activeContext `json:"active_context"`
-	Context       *activeContext `json:"context"`
+	Wards         []roleflow.Ward `json:"wards"`
+	ActiveContext *activeContext  `json:"active_context"`
+	Context       *activeContext  `json:"context"`
 }
 
 func parseSession(t *testing.T, raw []byte) session {

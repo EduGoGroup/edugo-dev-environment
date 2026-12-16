@@ -283,6 +283,12 @@ func TestMenuPerRole(t *testing.T) {
 		next.ResourceContentKey, "Contenido", "book-open",
 		menuItem{Key: next.ResourceMaterialsKey, DisplayName: "Materiales", Icon: "book"},
 		menuItem{Key: next.ResourceAssessmentsStudentKey, DisplayName: "Mis evaluaciones", Icon: "clipboard"})
+
+	guardianMenu := menuOf(guardianSession(t).AccessToken)
+	require.Len(t, guardianMenu, 1)
+	requireBranch(guardianMenu[0],
+		next.ResourceAcademicKey, "Académico", "graduation-cap",
+		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -421,8 +427,9 @@ var bundleExpectations = map[string]screenExpectation{
 func TestBundleCarriesTheTenScreens(t *testing.T) {
 	require.Len(t, bundleExpectations, 10, "la línea lleva 10 pantallas")
 	sessions := map[string]session{
-		next.RoleTeacher: teacherSession(t),
-		next.RoleStudent: exchange(t, next.StudentEmail),
+		next.RoleTeacher:  teacherSession(t),
+		next.RoleStudent:  exchange(t, next.StudentEmail),
+		next.RoleGuardian: guardianSession(t),
 	}
 	for role, s := range sessions {
 		t.Run(role, func(t *testing.T) {

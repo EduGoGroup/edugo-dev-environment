@@ -68,7 +68,7 @@ GOWORK=off ENABLE_INTEGRATION_TESTS=true \
 ```
 
 - **`next_line_routes` es el único paquete que migra con la línea nueva** (`roleflow.SetupLine(m, "next")`):
-  recorre la tabla de rutas y permisos de la ficha AR-02.2 contra identity y platform. Los otros once siguen
+  recorre la tabla de rutas y permisos de la línea nueva contra identity, platform, learning y academic, con tres roles (`teacher`, `student` y `guardian`). Los otros once siguen
   con `base`. Una HU que añade una ruta a la línea añade su fila a `routeTable`.
 - **El tag `integration` es obligatorio.** Todos los paquetes lo llevan: sin él, `./...` no casa ningún
   paquete y `go vet`, `go build` y `govulncheck` pasan en vacío.

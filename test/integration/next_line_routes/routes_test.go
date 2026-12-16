@@ -34,6 +34,7 @@ type route struct {
 const (
 	apiPlatform = "platform"
 	apiLearning = "learning"
+	apiAcademic = "academic"
 
 	announcementsPath   = "/api/v1/announcements"
 	myMaterialsPath     = "/api/v1/me/materials"
@@ -66,26 +67,27 @@ const (
 )
 
 var (
-	bothRoles   = []string{next.RoleTeacher, next.RoleStudent}
-	teacherOnly = []string{next.RoleTeacher}
-	studentOnly = []string{next.RoleStudent}
+	everyRole           = []string{next.RoleTeacher, next.RoleStudent, next.RoleGuardian}
+	announcementReaders = []string{next.RoleTeacher, next.RoleGuardian}
+	teacherOnly         = []string{next.RoleTeacher}
+	studentOnly         = []string{next.RoleStudent}
 )
 
-// routeTable son las rutas de platform y de learning de la tabla. Las de
+// routeTable son las rutas de platform, learning y academic de la tabla. Las de
 // identity (canje y contextos) se recorren aparte porque no llevan permiso.
-var routeTable = []route{
-	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
-	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
+var routeTable = append([]route{
+	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
+	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
 	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
 	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, teacherOnly},
@@ -109,15 +111,19 @@ var routeTable = []route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}
+}, wardRoutes...)
 
 // server devuelve el servidor que sirve la ruta.
 func (r route) server(t *testing.T) *httptest.Server {
 	t.Helper()
-	if r.API == apiLearning {
+	switch r.API {
+	case apiLearning:
 		return learning(t)
+	case apiAcademic:
+		return academic(t)
+	default:
+		return platform(t)
 	}
-	return platform(t)
 }
 
 // concretePath pone ids reales en los marcadores: en learning, el material y el
@@ -282,8 +288,9 @@ func TestIdentityRoutes(t *testing.T) {
 // status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
 func TestRouteTable(t *testing.T) {
 	sessions := map[string]session{
-		next.RoleTeacher: teacherSession(t),
-		next.RoleStudent: exchange(t, next.StudentEmail),
+		next.RoleTeacher:  teacherSession(t),
+		next.RoleStudent:  exchange(t, next.StudentEmail),
+		next.RoleGuardian: guardianSession(t),
 	}
 
 	for _, r := range routeTable {
