@@ -45,7 +45,7 @@ identity drene el outbox. Detalle en `migrator/README.md`. No hay targets cloud 
 
 ## `test/` es un gate local, no de CI
 
-`test/go.mod` resuelve las tres APIs con `replace` a `../../edugo-api-{academic,identity,platform}`: son
+`test/go.mod` resuelve las cuatro APIs con `replace` a `../../edugo-api-{academic,identity,learning,platform}`: son
 ejecutables, no librerías versionadas, y sus repos son privados. Por eso el módulo solo compila con los
 repos hermanos clonados al lado, como en `EduBack/`. La CI de este repo no los clona, y el workflow
 `cross-api-integration.yml` que lo intentaba se borró (plan 054, ola S.1; deuda 078): la integración

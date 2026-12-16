@@ -418,8 +418,8 @@ var bundleExpectations = map[string]screenExpectation{
 	},
 }
 
-// TestBundleCarriesTheTenScreens afirma que el bundle del docente y el de la
-// estudiante llevan las diez pantallas de la línea (las cuatro de anuncios y
+// TestBundleCarriesTheTenScreens afirma que los bundles del docente, la
+// estudiante y el representante llevan las diez pantallas de la línea (las cuatro de anuncios y
 // materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, las dos de
 // revisión docente, HU-02.5, y el detalle de calificación, HU-02.6), y ninguna
 // más, con su slot_data completo y con las acciones de la plantilla resueltas a
