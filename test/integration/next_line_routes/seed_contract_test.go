@@ -288,7 +288,9 @@ func TestMenuPerRole(t *testing.T) {
 	require.Len(t, guardianMenu, 1)
 	requireBranch(guardianMenu[0],
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
-		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
+		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"},
+		menuItem{Key: next.ResourceMyWardsGradesKey, DisplayName: "Notas", Icon: "award"},
+		menuItem{Key: next.ResourceMyWardsAttendanceKey, DisplayName: "Asistencia", Icon: "check-square"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -419,13 +421,13 @@ var bundleExpectations = map[string]screenExpectation{
 }
 
 // TestBundleCarriesTheTenScreens afirma que los bundles del docente, la
-// estudiante y el representante llevan las diez pantallas de la línea (las cuatro de anuncios y
+// estudiante y el representante llevan las doce pantallas de la línea (las cuatro de anuncios y
 // materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, las dos de
-// revisión docente, HU-02.5, y el detalle de calificación, HU-02.6), y ninguna
-// más, con su slot_data completo y con las acciones de la plantilla resueltas a
-// las claves de la línea (ADR 0003: slot.permission).
+// revisión docente, HU-02.5, el detalle de calificación, HU-02.6, y las dos
+// del representante, HU-03.3), y ninguna más, con su slot_data completo y con las
+// acciones de la plantilla resueltas a las claves de la línea (ADR 0003: slot.permission).
 func TestBundleCarriesTheTenScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 10, "la línea lleva 10 pantallas")
+	require.Len(t, bundleExpectations, 12, "la línea lleva 12 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
 		next.RoleStudent:  exchange(t, next.StudentEmail),

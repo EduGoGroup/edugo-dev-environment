@@ -19,13 +19,14 @@ const (
 	wardAttendancePath = "/api/v1/me/wards/attendance"
 )
 
-// wardRoutes son las dos rutas nuevas de academic en la AR-03.1: ningún rol de
-// la línea lleva todavía su permiso, así que los tres con contexto completo
-// deben recibir 403 INSUFFICIENT_PERMISSIONS (y nunca 428). La HU-03.3 las
-// voltea a 200 para el representante.
+// wardRoutes son las dos rutas de acudido en academic y sus dos resolve en
+// platform: la HU-03.3 las abre para el rol guardian (200) y deja 403 para
+// teacher y student; los resolve responden 200 a los tres roles.
 var wardRoutes = []route{
-	{apiAcademic, http.MethodGet, wardGradesPath, "academic.my_wards_grades.read:own", http.StatusOK, nil},
-	{apiAcademic, http.MethodGet, wardAttendancePath, "academic.my_wards_attendance.read:own", http.StatusOK, nil},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardGradesListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAttendanceListKey, "", http.StatusOK, everyRole},
+	{apiAcademic, http.MethodGet, wardGradesPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 }
 
 // guardianSession canjea a tutor.mendoza, que entra directo con Sofía en San
@@ -53,7 +54,11 @@ func TestGuardianIdentityRoutes(t *testing.T) {
 		require.Equal(t, next.UnitFifthAID, s.ActiveContext.AcademicUnitID)
 		require.Equal(t, "5to A", s.ActiveContext.AcademicUnitName)
 		require.Equal(t, next.ScreenAnnouncementsListKey, s.ActiveContext.Landing)
-		require.ElementsMatch(t, []string{next.PermAnnouncementsRead}, s.ActiveContext.Grants.Allow)
+		require.ElementsMatch(t, []string{
+			next.PermAnnouncementsRead,
+			next.PermMyWardsGradesReadOwn,
+			next.PermMyWardsAttendanceReadOwn,
+		}, s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.StudentUserID, s.ActiveContext.SubjectStudentID)
 		require.Equal(t, roleflow.ActorModeWard, s.ActiveContext.ActorMode)
 	})
@@ -225,8 +230,8 @@ func TestGuardianAnnouncementsByWard(t *testing.T) {
 		"castro->Carlos en la Academia no debe ver %s", next.AnnouncementMathTestID)
 }
 
-// TestGuardianRouteBitesWithoutTheGrant es el caso rojo del tutor: sin su
-// único grant (academic.announcements.read), GET /api/v1/announcements da 403.
+// TestGuardianRouteBitesWithoutTheGrant es el caso rojo del tutor: sin el
+// grant de anuncios (academic.announcements.read), GET /api/v1/announcements da 403.
 func TestGuardianRouteBitesWithoutTheGrant(t *testing.T) {
 	db := roleflow.Get().DB
 
@@ -242,4 +247,154 @@ func TestGuardianRouteBitesWithoutTheGrant(t *testing.T) {
 	status, raw := call(t, platform(t), http.MethodGet, announcementsPath, guardian.AccessToken, nil)
 	requireDenied(t, "tutor sin el grant de lectura", status, raw)
 	t.Logf("rojo, como debe: status=%d body=%s", status, raw)
+}
+
+// TestGuardianWardRoutesBiteWithoutTheGrant es el caso rojo (a) de la HU-03.3:
+// sin cada grant `:own`, la ruta correspondiente de academic devuelve 403.
+func TestGuardianWardRoutesBiteWithoutTheGrant(t *testing.T) {
+	db := roleflow.Get().DB
+	cases := []struct {
+		name, pattern, path string
+	}{
+		{"sin_grant_grades", next.PermMyWardsGradesReadOwn, wardGradesPath},
+		{"sin_grant_attendance", next.PermMyWardsAttendanceReadOwn, wardAttendancePath},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var grant entities.RoleGrant
+			require.NoError(t, db.Where("role_id = ? AND pattern = ?", next.RoleGuardianID, tc.pattern).
+				First(&grant).Error)
+			require.NoError(t, db.Delete(&grant).Error)
+			t.Cleanup(func() { require.NoError(t, db.Create(&grant).Error) })
+
+			guardian := guardianSession(t)
+			require.NotContains(t, guardian.ActiveContext.Grants.Allow, tc.pattern)
+
+			status, raw := call(t, academic(t), http.MethodGet, tc.path, guardian.AccessToken, nil)
+			requireDenied(t, "tutor sin "+tc.pattern, status, raw)
+			t.Logf("rojo, como debe: status=%d body=%s", status, raw)
+		})
+	}
+}
+
+// TestGuardianSeededGradesAndAttendance verifica las respuestas reales de
+// academic para Sofía, Carlos (San Ignacio y Academia, incluyendo 5.2) y Diego,
+// así como el orden real de la asistencia y el sufijo UTC.
+func TestGuardianSeededGradesAndAttendance(t *testing.T) {
+	identity := roleflow.Get().Server
+	castro := exchange(t, next.GuardianCastroEmail)
+
+	switchCastro := func(studentID, schoolID string) string {
+		status, raw := roleflow.SwitchSubject(t, identity, castro.AccessToken, "ward:"+studentID, schoolID, "")
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		return parseSession(t, raw).AccessToken
+	}
+
+	type gradeRow struct {
+		SubjectName string   `json:"subject_name"`
+		GradeValue  *float64 `json:"grade_value"`
+		GradeLetter *string  `json:"grade_letter"`
+		Notes       *string  `json:"notes"`
+		FinalizedAt *string  `json:"finalized_at"`
+		CreatedAt   string   `json:"created_at"`
+		UpdatedAt   string   `json:"updated_at"`
+	}
+	type attRow struct {
+		Date      string `json:"date"`
+		Status    string `json:"status"`
+		CreatedAt string `json:"created_at"`
+	}
+
+	contexts := []struct {
+		name        string
+		token       string
+		wantSubj    string
+		wantValue   float64
+		wantLetter  string
+		wantNotes   string
+		wantFinal   bool
+		wantAttRows [][2]string // [date, status] esperados como conjunto
+	}{
+		{
+			name:        "Sofia San Ignacio",
+			token:       guardianSession(t).AccessToken,
+			wantSubj:    "Matematicas",
+			wantValue:   6.0,
+			wantLetter:  "B+",
+			wantNotes:   "Progreso constante",
+			wantFinal:   true,
+			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "present"}, {"2026-03-19", "late"}},
+		},
+		{
+			name:        "Carlos San Ignacio",
+			token:       switchCastro(next.StudentCarlosUserID, next.SchoolSanIgnacioID),
+			wantSubj:    "Matematicas",
+			wantValue:   6.5,
+			wantLetter:  "B+",
+			wantNotes:   "Buen rendimiento",
+			wantFinal:   true,
+			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "late"}, {"2026-03-19", "present"}},
+		},
+		{
+			name:        "Carlos Academia (detailed)",
+			token:       switchCastro(next.StudentCarlosUserID, next.SchoolAcademyID),
+			wantSubj:    "English Basics A2",
+			wantValue:   5.2,
+			wantLetter:  "B",
+			wantNotes:   "Buen avance oral",
+			wantFinal:   false,
+			wantAttRows: [][2]string{{"2026-03-16", "present"}, {"2026-03-23", "absent"}},
+		},
+		{
+			name:        "Diego San Ignacio",
+			token:       switchCastro(next.StudentDiegoUserID, next.SchoolSanIgnacioID),
+			wantSubj:    "Matematicas",
+			wantValue:   5.0,
+			wantLetter:  "C+",
+			wantNotes:   "Debe mejorar",
+			wantFinal:   false,
+			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "present"}},
+		},
+	}
+
+	for _, tc := range contexts {
+		t.Run(tc.name, func(t *testing.T) {
+			status, raw := call(t, academic(t), http.MethodGet, wardGradesPath+"?page=1&limit=20", tc.token, nil)
+			require.Equalf(t, http.StatusOK, status, "%s", raw)
+			var gOut struct {
+				Grades []gradeRow `json:"grades"`
+				Total  int        `json:"total"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &gOut), "%s", raw)
+			require.Len(t, gOut.Grades, 1, "%s", raw)
+			g := gOut.Grades[0]
+			require.Equal(t, tc.wantSubj, g.SubjectName)
+			require.NotNil(t, g.GradeValue)
+			require.InDelta(t, tc.wantValue, *g.GradeValue, 0.001)
+			require.NotNil(t, g.GradeLetter)
+			require.Equal(t, tc.wantLetter, *g.GradeLetter)
+			require.NotNil(t, g.Notes)
+			require.Equal(t, tc.wantNotes, *g.Notes)
+			require.Equal(t, tc.wantFinal, g.FinalizedAt != nil)
+			if g.FinalizedAt != nil {
+				require.Equal(t, "2026-03-20T10:00:00Z", *g.FinalizedAt)
+			}
+
+			status, raw = call(t, academic(t), http.MethodGet, wardAttendancePath+"?page=1&limit=20", tc.token, nil)
+			require.Equalf(t, http.StatusOK, status, "%s", raw)
+			var aOut struct {
+				Records []attRow `json:"records"`
+				Total   int      `json:"total"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &aOut), "%s", raw)
+			var gotPairs [][2]string
+			var dates []string
+			for _, r := range aOut.Records {
+				gotPairs = append(gotPairs, [2]string{r.Date, r.Status})
+				dates = append(dates, r.Date+":"+r.Status)
+			}
+			require.ElementsMatch(t, tc.wantAttRows, gotPairs)
+			t.Logf("%s orden asistencia=%v", tc.name, dates)
+		})
+	}
 }
