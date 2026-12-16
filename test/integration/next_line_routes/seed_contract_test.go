@@ -420,13 +420,13 @@ var bundleExpectations = map[string]screenExpectation{
 	},
 }
 
-// TestBundleCarriesTheTenScreens afirma que los bundles del docente, la
+// TestBundleCarriesTheTwelveScreens afirma que los bundles del docente, la
 // estudiante y el representante llevan las doce pantallas de la línea (las cuatro de anuncios y
 // materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, las dos de
 // revisión docente, HU-02.5, el detalle de calificación, HU-02.6, y las dos
 // del representante, HU-03.3), y ninguna más, con su slot_data completo y con las
 // acciones de la plantilla resueltas a las claves de la línea (ADR 0003: slot.permission).
-func TestBundleCarriesTheTenScreens(t *testing.T) {
+func TestBundleCarriesTheTwelveScreens(t *testing.T) {
 	require.Len(t, bundleExpectations, 12, "la línea lleva 12 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
