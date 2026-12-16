@@ -18,8 +18,9 @@ import (
 
 // route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
 // tres rutas del estudiante que suma la HU-02.1, las cuatro de la toma que suma
-// la HU-02.2, las dos de lectura del resultado de la HU-02.3 y las dos de
-// revisión docente de la HU-02.5. Permission vacío = la ruta solo exige JWT.
+// la HU-02.2, las dos de lectura del resultado de la HU-02.3, las dos de
+// revisión docente de la HU-02.5 y las dos de acudido de la AR-03.1 (wardRoutes,
+// en guardian_routes_test.go). Permission vacío = la ruta solo exige JWT.
 // Allowed dice qué roles pasan; el resto recibe 403 INSUFFICIENT_PERMISSIONS.
 // API dice qué servidor la sirve.
 type route struct {
@@ -34,6 +35,7 @@ type route struct {
 const (
 	apiPlatform = "platform"
 	apiLearning = "learning"
+	apiAcademic = "academic"
 
 	announcementsPath   = "/api/v1/announcements"
 	myMaterialsPath     = "/api/v1/me/materials"
@@ -66,26 +68,27 @@ const (
 )
 
 var (
-	bothRoles   = []string{next.RoleTeacher, next.RoleStudent}
-	teacherOnly = []string{next.RoleTeacher}
-	studentOnly = []string{next.RoleStudent}
+	everyRole           = []string{next.RoleTeacher, next.RoleStudent, next.RoleGuardian}
+	announcementReaders = []string{next.RoleTeacher, next.RoleGuardian}
+	teacherOnly         = []string{next.RoleTeacher}
+	studentOnly         = []string{next.RoleStudent}
 )
 
-// routeTable son las rutas de platform y de learning de la tabla. Las de
+// routeTable son las rutas de platform, learning y academic de la tabla. Las de
 // identity (canje y contextos) se recorren aparte porque no llevan permiso.
-var routeTable = []route{
-	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, bothRoles},
-	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
-	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, teacherOnly},
+var routeTable = append([]route{
+	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementFormKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMyMaterialsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenMaterialDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssignedAssessmentsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAssessmentTakeKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
+	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
 	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
 	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, teacherOnly},
 	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, teacherOnly},
@@ -109,15 +112,19 @@ var routeTable = []route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}
+}, wardRoutes...)
 
 // server devuelve el servidor que sirve la ruta.
 func (r route) server(t *testing.T) *httptest.Server {
 	t.Helper()
-	if r.API == apiLearning {
+	switch r.API {
+	case apiLearning:
 		return learning(t)
+	case apiAcademic:
+		return academic(t)
+	default:
+		return platform(t)
 	}
-	return platform(t)
 }
 
 // concretePath pone ids reales en los marcadores: en learning, el material y el
@@ -221,7 +228,8 @@ func openAttempt(t *testing.T, studentBearer string) string {
 }
 
 // TestIdentityRoutes recorre las filas de identity: el canje (los tres roles) y
-// los contextos (docente y estudiante).
+// los contextos (docente y estudiante). Los del representante, en
+// TestGuardianIdentityRoutes.
 func TestIdentityRoutes(t *testing.T) {
 	identity := roleflow.Get().Server
 
@@ -281,9 +289,11 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
 func TestRouteTable(t *testing.T) {
+	require.Len(t, routeTable, 31, "la tabla lleva 31 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
-		next.RoleTeacher: teacherSession(t),
-		next.RoleStudent: exchange(t, next.StudentEmail),
+		next.RoleTeacher:  teacherSession(t),
+		next.RoleStudent:  exchange(t, next.StudentEmail),
+		next.RoleGuardian: guardianSession(t),
 	}
 
 	for _, r := range routeTable {

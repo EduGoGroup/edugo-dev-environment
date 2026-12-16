@@ -45,7 +45,7 @@ identity drene el outbox. Detalle en `migrator/README.md`. No hay targets cloud 
 
 ## `test/` es un gate local, no de CI
 
-`test/go.mod` resuelve las tres APIs con `replace` a `../../edugo-api-{academic,identity,platform}`: son
+`test/go.mod` resuelve las cuatro APIs con `replace` a `../../edugo-api-{academic,identity,learning,platform}`: son
 ejecutables, no librerías versionadas, y sus repos son privados. Por eso el módulo solo compila con los
 repos hermanos clonados al lado, como en `EduBack/`. La CI de este repo no los clona, y el workflow
 `cross-api-integration.yml` que lo intentaba se borró (plan 054, ola S.1; deuda 078): la integración
@@ -68,7 +68,7 @@ GOWORK=off ENABLE_INTEGRATION_TESTS=true \
 ```
 
 - **`next_line_routes` es el único paquete que migra con la línea nueva** (`roleflow.SetupLine(m, "next")`):
-  recorre la tabla de rutas y permisos de la ficha AR-02.2 contra identity y platform. Los otros once siguen
+  recorre la tabla de rutas y permisos de la línea nueva contra identity, platform, learning y academic, con tres roles (`teacher`, `student` y `guardian`). Los otros once siguen
   con `base`. Una HU que añade una ruta a la línea añade su fila a `routeTable`.
 - **El tag `integration` es obligatorio.** Todos los paquetes lo llevan: sin él, `./...` no casa ningún
   paquete y `go vet`, `go build` y `govulncheck` pasan en vacío.

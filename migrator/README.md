@@ -129,7 +129,7 @@ Hay dos líneas de seed (R-091) y una base lleva una o la otra:
 | Línea | Base local | Orden | Qué siembra |
 |---|---|---|---|
 | La de hoy | `edugo` | `make docker-recreate` | `system` (L0–L4) y `playground_v2/base` |
-| La nueva | `edugo_next` | `make docker-recreate-next` | `seeds/next`: tres roles, los permisos de anuncios, dos pantallas, dos escuelas, tres usuarios y dos anuncios |
+| La nueva | `edugo_next` | `make docker-recreate-next` | `seeds/next`: el contrato y el mundo mínimos de la línea nueva, que crecen con cada ficha (los conteos, en `next_integration_test.go` de infra) |
 
 `make docker-recreate-next` crea `edugo_next` si no existe (en el mismo Postgres que `edugo`, que no toca) y
 corre `migrator -seed-line=next` con `POSTGRES_DB=edugo_next`. No levanta el contenedor: lo espera arriba.
