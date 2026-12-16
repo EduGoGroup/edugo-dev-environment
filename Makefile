@@ -8,6 +8,10 @@ TEST_DIR := test
 # Todos los paquetes de test/ llevan el build tag `integration`: sin el tag,
 # `./...` no casa ningún paquete y los gates pasan en vacío.
 CROSS_API_TAGS := integration,notest_swagger
+# Los paquetes de un mismo `go test` comparten un Ryuk, que por defecto se apaga a
+# los 10 s sin clientes. Si enlazar el paquete siguiente dura justo eso, lo
+# encuentra borrándose («unexpected container status "removing"») y falla.
+RYUK_RECONNECTION_TIMEOUT ?= 5m
 
 help: ## Mostrar esta ayuda
 	@echo ""
@@ -47,4 +51,5 @@ cross-api-check: ## Gate local de test/: gofmt + vet + build + govulncheck (sin 
 
 cross-api-test: ## Tests cross-API de test/ (requiere Docker y los repos edugo-api-* al lado)
 	@cd $(TEST_DIR) && GOWORK=off ENABLE_INTEGRATION_TESTS=true \
+		RYUK_RECONNECTION_TIMEOUT=$(RYUK_RECONNECTION_TIMEOUT) \
 		go test -tags=$(CROSS_API_TAGS) -count=1 -timeout=1200s -p 1 ./integration/...
