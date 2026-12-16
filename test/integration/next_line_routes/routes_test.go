@@ -19,7 +19,7 @@ import (
 // route es una fila de la tabla «Rutas y permisos» de la ficha AR-02.2, con las
 // tres rutas del estudiante que suma la HU-02.1, las cuatro de la toma que suma
 // la HU-02.2, las dos de lectura del resultado de la HU-02.3, las dos de
-// revisión docente de la HU-02.5 y las dos de acudido de la AR-03.1 (wardRoutes,
+// revisión docente de la HU-02.5 y las de acudido de la AR-03.1 y la HU-03.3 (wardRoutes,
 // en guardian_routes_test.go). Permission vacío = la ruta solo exige JWT.
 // Allowed dice qué roles pasan; el resto recibe 403 INSUFFICIENT_PERMISSIONS.
 // API dice qué servidor la sirve.

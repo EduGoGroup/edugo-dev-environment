@@ -313,7 +313,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 		wantLetter  string
 		wantNotes   string
 		wantFinal   bool
-		wantAttRows [][2]string // [date, status] esperados como conjunto
+		wantAttRows [][2]string // [date, status] en el orden servido: date DESC
 	}{
 		{
 			name:        "Sofia San Ignacio",
@@ -323,7 +323,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			wantLetter:  "B+",
 			wantNotes:   "Progreso constante",
 			wantFinal:   true,
-			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "present"}, {"2026-03-19", "late"}},
+			wantAttRows: [][2]string{{"2026-03-19", "late"}, {"2026-03-18", "present"}, {"2026-03-17", "present"}},
 		},
 		{
 			name:        "Carlos San Ignacio",
@@ -333,7 +333,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			wantLetter:  "B+",
 			wantNotes:   "Buen rendimiento",
 			wantFinal:   true,
-			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "late"}, {"2026-03-19", "present"}},
+			wantAttRows: [][2]string{{"2026-03-19", "present"}, {"2026-03-18", "late"}, {"2026-03-17", "present"}},
 		},
 		{
 			name:        "Carlos Academia (detailed)",
@@ -343,7 +343,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			wantLetter:  "B",
 			wantNotes:   "Buen avance oral",
 			wantFinal:   false,
-			wantAttRows: [][2]string{{"2026-03-16", "present"}, {"2026-03-23", "absent"}},
+			wantAttRows: [][2]string{{"2026-03-23", "absent"}, {"2026-03-16", "present"}},
 		},
 		{
 			name:        "Diego San Ignacio",
@@ -353,7 +353,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			wantLetter:  "C+",
 			wantNotes:   "Debe mejorar",
 			wantFinal:   false,
-			wantAttRows: [][2]string{{"2026-03-17", "present"}, {"2026-03-18", "present"}},
+			wantAttRows: [][2]string{{"2026-03-18", "present"}, {"2026-03-17", "present"}},
 		},
 	}
 
@@ -367,7 +367,9 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(raw, &gOut), "%s", raw)
 			require.Len(t, gOut.Grades, 1, "%s", raw)
+			require.Equal(t, 1, gOut.Total)
 			g := gOut.Grades[0]
+			requireUTC(t, g.CreatedAt, g.UpdatedAt)
 			require.Equal(t, tc.wantSubj, g.SubjectName)
 			require.NotNil(t, g.GradeValue)
 			require.InDelta(t, tc.wantValue, *g.GradeValue, 0.001)
@@ -388,13 +390,20 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(raw, &aOut), "%s", raw)
 			var gotPairs [][2]string
-			var dates []string
 			for _, r := range aOut.Records {
 				gotPairs = append(gotPairs, [2]string{r.Date, r.Status})
-				dates = append(dates, r.Date+":"+r.Status)
+				requireUTC(t, r.CreatedAt)
 			}
-			require.ElementsMatch(t, tc.wantAttRows, gotPairs)
-			t.Logf("%s orden asistencia=%v", tc.name, dates)
+			require.Equal(t, tc.wantAttRows, gotPairs)
+			require.Equal(t, len(tc.wantAttRows), aOut.Total)
 		})
+	}
+}
+
+// requireUTC afirma que cada instante servido acaba en Z (P-08).
+func requireUTC(t *testing.T, instants ...string) {
+	t.Helper()
+	for _, instant := range instants {
+		require.Regexp(t, `^\d{4}-\d{2}-\d{2}T.*Z$`, instant)
 	}
 }
