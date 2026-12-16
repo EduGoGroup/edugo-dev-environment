@@ -63,9 +63,13 @@ Lo que hacen por dentro, por si hay que correr un solo paquete:
 ```bash
 cd test
 GOWORK=off go vet -tags=integration,notest_swagger ./...
-GOWORK=off ENABLE_INTEGRATION_TESTS=true \
+GOWORK=off ENABLE_INTEGRATION_TESTS=true RYUK_RECONNECTION_TIMEOUT=5m \
   go test -tags=integration,notest_swagger -count=1 -timeout=1200s -p 1 ./integration/...
 ```
+
+- **`RYUK_RECONNECTION_TIMEOUT=5m`**: los paquetes comparten un contenedor limpiador (Ryuk) que por defecto se apaga a
+  los 10 s sin clientes. Si enlazar el paquete siguiente dura justo eso, falla con «unexpected container status
+  "removing"». Los limpiadores quedan vivos 5 minutos tras la corrida y se borran solos.
 
 - **`next_line_routes` es el único paquete que migra con la línea nueva** (`roleflow.SetupLine(m, "next")`):
   recorre la tabla de rutas y permisos de la línea nueva contra identity, platform, learning y academic, con tres roles (`teacher`, `student` y `guardian`). Los otros once siguen
