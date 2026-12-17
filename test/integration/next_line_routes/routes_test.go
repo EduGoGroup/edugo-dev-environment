@@ -140,6 +140,11 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) s
 			return strings.Replace(path, ":id", next.AssessmentFractionsID, 1)
 		case attemptResultsPath:
 			return strings.Replace(path, ":id", next.AttemptReadingPassedID, 1)
+		case wardAssessmentResultPath:
+			return strings.Replace(path, ":assessment_id", next.AssessmentReadingID, 1)
+		case wardMaterialDetailPath, wardMaterialDownloadURLPath:
+			path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
+			return strings.Replace(path, ":material_id", next.MaterialFractionsID, 1)
 		case assessmentAttemptsPath:
 			return strings.Replace(path, ":id", next.AssessmentReviewID, 1)
 		case attemptReviewDetailPath:
@@ -289,7 +294,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 40, "la tabla lleva 40 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 45, "la tabla lleva 45 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
 		next.RoleStudent:  exchange(t, next.StudentEmail),

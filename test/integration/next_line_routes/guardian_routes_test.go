@@ -16,11 +16,14 @@ import (
 )
 
 const (
-	wardGradesPath      = "/api/v1/me/wards/grades"
-	wardAttendancePath  = "/api/v1/me/wards/attendance"
-	wardAssessmentsPath = "/api/v1/me/wards/assessments"
-	wardMaterialsPath   = "/api/v1/me/wards/materials"
-	guardianStatsPath   = "/api/v1/guardians/me/stats"
+	wardGradesPath              = "/api/v1/me/wards/grades"
+	wardAttendancePath          = "/api/v1/me/wards/attendance"
+	wardAssessmentsPath         = "/api/v1/me/wards/assessments"
+	wardAssessmentResultPath    = "/api/v1/me/wards/assessments/:assessment_id/result"
+	wardMaterialsPath           = "/api/v1/me/wards/materials"
+	wardMaterialDetailPath      = "/api/v1/me/wards/materials/:material_id"
+	wardMaterialDownloadURLPath = "/api/v1/me/wards/materials/:material_id/files/:file_id/download-url"
+	guardianStatsPath           = "/api/v1/guardians/me/stats"
 )
 
 // wardRoutes son las rutas de acudido (academic + learning) y sus resolve en
@@ -33,10 +36,15 @@ var wardRoutes = []route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialsListKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementDetailKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenGuardianDashboardKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentResultKey, "", http.StatusOK, everyRole},
 	{apiAcademic, http.MethodGet, wardGradesPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardAssessmentsPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiLearning, http.MethodGet, wardAssessmentResultPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardMaterialsPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiLearning, http.MethodGet, wardMaterialDetailPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiLearning, http.MethodGet, wardMaterialDownloadURLPath, next.PermMyWardsMaterialsDownload, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, guardianStatsPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 }
 
@@ -72,6 +80,7 @@ func TestGuardianIdentityRoutes(t *testing.T) {
 			next.PermMyWardsAssessmentsReadOwn,
 			next.PermMyWardsMaterialsReadOwn,
 			next.PermDashboardView,
+			next.PermMyWardsMaterialsDownload,
 		}, s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.StudentUserID, s.ActiveContext.SubjectStudentID)
 		require.Equal(t, roleflow.ActorModeWard, s.ActiveContext.ActorMode)
@@ -285,6 +294,7 @@ func TestGuardianWardRoutesBiteWithoutTheGrant(t *testing.T) {
 		{"sin_grant_attendance", next.PermMyWardsAttendanceReadOwn, wardAttendancePath, academic},
 		{"sin_grant_assessments", next.PermMyWardsAssessmentsReadOwn, wardAssessmentsPath, learning},
 		{"sin_grant_materials", next.PermMyWardsMaterialsReadOwn, wardMaterialsPath, academic},
+		{"sin_grant_materials_download", next.PermMyWardsMaterialsDownload, "/api/v1/me/wards/materials/" + next.MaterialFractionsID + "/files/" + next.MaterialFractionsFileID + "/download-url", learning},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
