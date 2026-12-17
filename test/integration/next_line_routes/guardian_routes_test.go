@@ -20,6 +20,7 @@ const (
 	wardAttendancePath  = "/api/v1/me/wards/attendance"
 	wardAssessmentsPath = "/api/v1/me/wards/assessments"
 	wardMaterialsPath   = "/api/v1/me/wards/materials"
+	guardianStatsPath   = "/api/v1/guardians/me/stats"
 )
 
 // wardRoutes son las rutas de acudido (academic + learning) y sus resolve en
@@ -31,10 +32,12 @@ var wardRoutes = []route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentsListKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialsListKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementDetailKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenGuardianDashboardKey, "", http.StatusOK, everyRole},
 	{apiAcademic, http.MethodGet, wardGradesPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardAssessmentsPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardMaterialsPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiAcademic, http.MethodGet, guardianStatsPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 }
 
 // guardianSession canjea a tutor.mendoza, que entra directo con Sofía en San
@@ -61,13 +64,14 @@ func TestGuardianIdentityRoutes(t *testing.T) {
 		require.Equal(t, next.SchoolSanIgnacioID, s.ActiveContext.SchoolID)
 		require.Equal(t, next.UnitFifthAID, s.ActiveContext.AcademicUnitID)
 		require.Equal(t, "5to A", s.ActiveContext.AcademicUnitName)
-		require.Equal(t, next.ScreenAnnouncementsListKey, s.ActiveContext.Landing)
+		require.Equal(t, next.ScreenGuardianDashboardKey, s.ActiveContext.Landing)
 		require.ElementsMatch(t, []string{
 			next.PermAnnouncementsRead,
 			next.PermMyWardsGradesReadOwn,
 			next.PermMyWardsAttendanceReadOwn,
 			next.PermMyWardsAssessmentsReadOwn,
 			next.PermMyWardsMaterialsReadOwn,
+			next.PermDashboardView,
 		}, s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.StudentUserID, s.ActiveContext.SubjectStudentID)
 		require.Equal(t, roleflow.ActorModeWard, s.ActiveContext.ActorMode)
