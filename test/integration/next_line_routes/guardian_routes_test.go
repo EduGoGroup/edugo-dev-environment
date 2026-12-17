@@ -5,6 +5,7 @@ package next_line_routes_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -15,18 +16,25 @@ import (
 )
 
 const (
-	wardGradesPath     = "/api/v1/me/wards/grades"
-	wardAttendancePath = "/api/v1/me/wards/attendance"
+	wardGradesPath      = "/api/v1/me/wards/grades"
+	wardAttendancePath  = "/api/v1/me/wards/attendance"
+	wardAssessmentsPath = "/api/v1/me/wards/assessments"
+	wardMaterialsPath   = "/api/v1/me/wards/materials"
 )
 
-// wardRoutes son las dos rutas de acudido en academic y sus dos resolve en
-// platform: la HU-03.3 las abre para el rol guardian (200) y deja 403 para
-// teacher y student; los resolve responden 200 a los tres roles.
+// wardRoutes son las rutas de acudido (academic + learning) y sus resolve en
+// platform: abiertas para guardian (200) y 403 para teacher y student; los
+// resolve responden 200 a los tres roles.
 var wardRoutes = []route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardGradesListKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAttendanceListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialsListKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementDetailKey, "", http.StatusOK, everyRole},
 	{apiAcademic, http.MethodGet, wardGradesPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiLearning, http.MethodGet, wardAssessmentsPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiAcademic, http.MethodGet, wardMaterialsPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 }
 
 // guardianSession canjea a tutor.mendoza, que entra directo con Sofía en San
@@ -58,6 +66,8 @@ func TestGuardianIdentityRoutes(t *testing.T) {
 			next.PermAnnouncementsRead,
 			next.PermMyWardsGradesReadOwn,
 			next.PermMyWardsAttendanceReadOwn,
+			next.PermMyWardsAssessmentsReadOwn,
+			next.PermMyWardsMaterialsReadOwn,
 		}, s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.StudentUserID, s.ActiveContext.SubjectStudentID)
 		require.Equal(t, roleflow.ActorModeWard, s.ActiveContext.ActorMode)
@@ -189,13 +199,13 @@ func TestGuardianIdentityRoutes(t *testing.T) {
 	})
 }
 
-// TestGuardianAnnouncementsByWard afirma por id que el anuncio de 5to A
-// (`a3…02`, destinatarios {student, guardian}) es visible para mendoza y para
-// castro→Carlos en San Ignacio, y no para castro→Carlos en la Academia.
+// TestGuardianAnnouncementsByWard afirma la lista y GET /:id por escuela y
+// rol: 5to A (`a3…02`) en San Ignacio (200), Academia (`a3…04`) en Academia
+// (200) y el de docentes (`a3…03`) en 404 para el tutor.
 func TestGuardianAnnouncementsByWard(t *testing.T) {
 	identity := roleflow.Get().Server
 
-	hasMathAnnouncement := func(bearer string) bool {
+	announcementIDs := func(bearer string) []string {
 		status, raw := roleflow.GetJSON(t, platform(t), announcementsPath+"?page=1&per_page=100", bearer)
 		require.Equalf(t, http.StatusOK, status, "%s", raw)
 		var out struct {
@@ -204,30 +214,40 @@ func TestGuardianAnnouncementsByWard(t *testing.T) {
 			} `json:"data"`
 		}
 		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
-		for _, a := range out.Data {
-			if a.ID == next.AnnouncementMathTestID {
-				return true
-			}
+		ids := make([]string, len(out.Data))
+		for i, a := range out.Data {
+			ids[i] = a.ID
 		}
-		return false
+		return ids
+	}
+	assertDetailStatus := func(bearer, id string, want int) {
+		t.Helper()
+		status, raw := call(t, platform(t), http.MethodGet, announcementsPath+"/"+id, bearer, nil)
+		require.Equalf(t, want, status, "GET /announcements/%s -> %s", id, raw)
 	}
 
 	mendoza := guardianSession(t)
-	require.True(t, hasMathAnnouncement(mendoza.AccessToken),
-		"mendoza debe ver el anuncio %s de 5to A", next.AnnouncementMathTestID)
+	require.Equal(t, []string{next.AnnouncementMathTestID}, announcementIDs(mendoza.AccessToken))
+	assertDetailStatus(mendoza.AccessToken, next.AnnouncementMathTestID, http.StatusOK)
+	assertDetailStatus(mendoza.AccessToken, next.AnnouncementOtherAuthorID, http.StatusNotFound)
 
 	castro := exchange(t, next.GuardianCastroEmail)
 	status, raw := roleflow.SwitchSubject(t, identity, castro.AccessToken,
 		"ward:"+next.StudentCarlosUserID, next.SchoolSanIgnacioID, "")
 	require.Equalf(t, http.StatusOK, status, "%s", raw)
-	require.True(t, hasMathAnnouncement(parseSession(t, raw).AccessToken),
-		"castro->Carlos en San Ignacio debe ver %s", next.AnnouncementMathTestID)
+	carlosIgnacio := parseSession(t, raw).AccessToken
+	require.Equal(t, []string{next.AnnouncementMathTestID}, announcementIDs(carlosIgnacio))
+	assertDetailStatus(carlosIgnacio, next.AnnouncementMathTestID, http.StatusOK)
+	assertDetailStatus(carlosIgnacio, next.AnnouncementOtherAuthorID, http.StatusNotFound)
 
 	status, raw = roleflow.SwitchSubject(t, identity, castro.AccessToken,
 		"ward:"+next.StudentCarlosUserID, next.SchoolAcademyID, "")
 	require.Equalf(t, http.StatusOK, status, "%s", raw)
-	require.False(t, hasMathAnnouncement(parseSession(t, raw).AccessToken),
-		"castro->Carlos en la Academia no debe ver %s", next.AnnouncementMathTestID)
+	carlosAcademy := parseSession(t, raw).AccessToken
+	require.Equal(t, []string{next.AnnouncementAcademyParentsID}, announcementIDs(carlosAcademy))
+	assertDetailStatus(carlosAcademy, next.AnnouncementAcademyParentsID, http.StatusOK)
+	assertDetailStatus(carlosAcademy, next.AnnouncementMathTestID, http.StatusNotFound)
+	assertDetailStatus(carlosAcademy, next.AnnouncementOtherAuthorID, http.StatusNotFound)
 }
 
 // TestGuardianRouteBitesWithoutTheGrant es el caso rojo del tutor: sin el
@@ -249,15 +269,18 @@ func TestGuardianRouteBitesWithoutTheGrant(t *testing.T) {
 	t.Logf("rojo, como debe: status=%d body=%s", status, raw)
 }
 
-// TestGuardianWardRoutesBiteWithoutTheGrant es el caso rojo (a) de la HU-03.3:
-// sin cada grant `:own`, la ruta correspondiente de academic devuelve 403.
+// TestGuardianWardRoutesBiteWithoutTheGrant verifica que sin cada grant `:own`,
+// la ruta correspondiente de academic o learning devuelve 403.
 func TestGuardianWardRoutesBiteWithoutTheGrant(t *testing.T) {
 	db := roleflow.Get().DB
 	cases := []struct {
 		name, pattern, path string
+		server              func(*testing.T) *httptest.Server
 	}{
-		{"sin_grant_grades", next.PermMyWardsGradesReadOwn, wardGradesPath},
-		{"sin_grant_attendance", next.PermMyWardsAttendanceReadOwn, wardAttendancePath},
+		{"sin_grant_grades", next.PermMyWardsGradesReadOwn, wardGradesPath, academic},
+		{"sin_grant_attendance", next.PermMyWardsAttendanceReadOwn, wardAttendancePath, academic},
+		{"sin_grant_assessments", next.PermMyWardsAssessmentsReadOwn, wardAssessmentsPath, learning},
+		{"sin_grant_materials", next.PermMyWardsMaterialsReadOwn, wardMaterialsPath, academic},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -270,7 +293,7 @@ func TestGuardianWardRoutesBiteWithoutTheGrant(t *testing.T) {
 			guardian := guardianSession(t)
 			require.NotContains(t, guardian.ActiveContext.Grants.Allow, tc.pattern)
 
-			status, raw := call(t, academic(t), http.MethodGet, tc.path, guardian.AccessToken, nil)
+			status, raw := call(t, tc.server(t), http.MethodGet, tc.path, guardian.AccessToken, nil)
 			requireDenied(t, "tutor sin "+tc.pattern, status, raw)
 			t.Logf("rojo, como debe: status=%d body=%s", status, raw)
 		})
@@ -398,6 +421,97 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 			require.Equal(t, len(tc.wantAttRows), aOut.Total)
 		})
 	}
+}
+
+// TestGuardianSeededAssessmentsAndMaterials verifica el cierre de la deuda 105
+// (tutor.mendoza ve exactamente los mismos materiales que Sofía en /me/materials,
+// sin el material sin asignar e1…02) y el aislamiento por escuela de Carlos en
+// materiales y evaluaciones.
+func TestGuardianSeededAssessmentsAndMaterials(t *testing.T) {
+	identity := roleflow.Get().Server
+	type materialList struct {
+		Materials []struct {
+			ID        string `json:"id"`
+			CreatedAt string `json:"created_at"`
+		} `json:"materials"`
+		Total int `json:"total"`
+	}
+	type assessmentList struct {
+		Assessments []struct {
+			Assessment struct {
+				ID string `json:"id"`
+			} `json:"assessment"`
+			DueDate    *string `json:"due_date"`
+			AssignedAt string  `json:"assigned_at"`
+		} `json:"assessments"`
+		Total int `json:"total"`
+	}
+
+	readMaterials := func(srv *httptest.Server, path, token string, checkUTC bool) []string {
+		status, raw := call(t, srv, http.MethodGet, path, token, nil)
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		var out materialList
+		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
+		ids := make([]string, len(out.Materials))
+		for i, m := range out.Materials {
+			ids[i] = m.ID
+			if checkUTC && m.CreatedAt != "" {
+				requireUTC(t, m.CreatedAt)
+			}
+		}
+		require.Equal(t, len(ids), out.Total)
+		return ids
+	}
+
+	mendoza := guardianSession(t)
+	sofia := exchange(t, next.StudentEmail)
+	mendozaMats := readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", mendoza.AccessToken, true)
+	sofiaMats := readMaterials(learning(t), "/api/v1/me/materials", sofia.AccessToken, false)
+	require.Equal(t, []string{next.MaterialFractionsID}, mendozaMats)
+	require.Equal(t, sofiaMats, mendozaMats)
+	require.NotContains(t, mendozaMats, next.MaterialUnassignedFractionsID)
+
+	castro := exchange(t, next.GuardianCastroEmail)
+	switchSchool := func(schoolID string) string {
+		status, raw := roleflow.SwitchSubject(t, identity, castro.AccessToken, "ward:"+next.StudentCarlosUserID, schoolID, "")
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		return parseSession(t, raw).AccessToken
+	}
+
+	carlosIgnacio := switchSchool(next.SchoolSanIgnacioID)
+	carlosAcademy := switchSchool(next.SchoolAcademyID)
+
+	require.Equal(t, []string{next.MaterialFractionsID},
+		readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", carlosIgnacio, true))
+	require.Empty(t, readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", carlosAcademy, true))
+
+	readAssessments := func(token string) []string {
+		status, raw := call(t, learning(t), http.MethodGet, wardAssessmentsPath, token, nil)
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		var out assessmentList
+		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
+		ids := make([]string, len(out.Assessments))
+		for i, a := range out.Assessments {
+			ids[i] = a.Assessment.ID
+			requireUTC(t, a.AssignedAt)
+			if a.DueDate != nil {
+				requireUTC(t, *a.DueDate)
+			}
+		}
+		require.Equal(t, len(ids), out.Total)
+		return ids
+	}
+
+	ignacioAssess := readAssessments(carlosIgnacio)
+	require.Equal(t, []string{
+		next.AssessmentIntegersID,
+		next.AssessmentReadingID,
+		next.AssessmentClosedID,
+		next.AssessmentTimedID,
+		next.AssessmentFractionsID,
+		next.AssessmentReviewID,
+	}, ignacioAssess)
+	require.Empty(t, readAssessments(carlosAcademy))
 }
 
 // requireUTC afirma que cada instante servido acaba en Z (P-08).

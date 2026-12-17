@@ -290,7 +290,9 @@ func TestMenuPerRole(t *testing.T) {
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"},
 		menuItem{Key: next.ResourceMyWardsGradesKey, DisplayName: "Notas", Icon: "award"},
-		menuItem{Key: next.ResourceMyWardsAttendanceKey, DisplayName: "Asistencia", Icon: "check-square"})
+		menuItem{Key: next.ResourceMyWardsAttendanceKey, DisplayName: "Asistencia", Icon: "check-square"},
+		menuItem{Key: next.ResourceMyWardsAssessmentsKey, DisplayName: "Evaluaciones", Icon: "clipboard"},
+		menuItem{Key: next.ResourceMyWardsMaterialsKey, DisplayName: "Materiales", Icon: "book"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -420,14 +422,13 @@ var bundleExpectations = map[string]screenExpectation{
 	},
 }
 
-// TestBundleCarriesTheTwelveScreens afirma que los bundles del docente, la
-// estudiante y el representante llevan las doce pantallas de la línea (las cuatro de anuncios y
-// materiales, las dos de la toma, HU-02.2, el resultado, HU-02.3, las dos de
-// revisión docente, HU-02.5, el detalle de calificación, HU-02.6, y las dos
-// del representante, HU-03.3), y ninguna más, con su slot_data completo y con las
-// acciones de la plantilla resueltas a las claves de la línea (ADR 0003: slot.permission).
-func TestBundleCarriesTheTwelveScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 12, "la línea lleva 12 pantallas")
+// TestBundleCarriesTheFifteenScreens afirma que los bundles del docente, la
+// estudiante y el representante llevan las quince pantallas de la línea (las
+// diez hasta HU-02.6, las dos de notas/asistencia HU-03.3 y las tres de
+// evaluaciones, materiales y lectura de anuncio HU-03.4), y ninguna más, con su
+// slot_data completo y con las acciones de la plantilla resueltas (ADR 0003).
+func TestBundleCarriesTheFifteenScreens(t *testing.T) {
+	require.Len(t, bundleExpectations, 15, "la línea lleva 15 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
 		next.RoleStudent:  exchange(t, next.StudentEmail),
