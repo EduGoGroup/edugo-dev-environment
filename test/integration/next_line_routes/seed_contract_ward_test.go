@@ -39,6 +39,44 @@ func init() {
 		},
 		apiBasePath: next.WardAttendanceAPIBasePath,
 	}
+	bundleExpectations[next.ScreenWardAssessmentsListKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "api_prefix", "api_base_path", "pagination",
+			"items_key", "total_key", "row_id_key", "columns", "empty_state_title", "empty_state_description",
+		},
+		slotValues: map[string]string{
+			"api_prefix": `"learning"`,
+			"pagination": `"none"`,
+			"items_key":  `"assessments"`,
+			"total_key":  `"total"`,
+			"row_id_key": `"assessment.id"`,
+		},
+		apiBasePath: next.WardAssessmentsAPIBasePath,
+	}
+	bundleExpectations[next.ScreenWardMaterialsListKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "api_prefix", "api_base_path", "pagination",
+			"items_key", "total_key", "columns", "empty_state_title", "empty_state_description",
+		},
+		slotValues: map[string]string{
+			"api_prefix": `"academic"`,
+			"pagination": `{"page_param": "page", "size_param": "limit", "size": 20}`,
+			"items_key":  `"materials"`,
+			"total_key":  `"total"`,
+		},
+		apiBasePath: next.WardMaterialsAPIBasePath,
+	}
+	bundleExpectations[next.ScreenAnnouncementDetailKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "api_prefix", "api_base_path", "item_path", "title_key", "sections",
+		},
+		slotValues: map[string]string{
+			"api_prefix": `"platform"`,
+			"item_path":  `"/{id}"`,
+			"title_key":  `"title"`,
+		},
+		apiBasePath: next.AnnouncementsAPIBasePath,
+	}
 }
 
 // TestWardScreensBundleColumnsAndLabels fija las columnas exactas y las cinco
@@ -56,6 +94,10 @@ func TestWardScreensBundleColumnsAndLabels(t *testing.T) {
 					Label  string            `json:"label"`
 					Labels map[string]string `json:"labels"`
 				} `json:"columns"`
+				Sections []struct {
+					Key   string `json:"key"`
+					Label string `json:"label"`
+				} `json:"sections"`
 			} `json:"slot_data"`
 		} `json:"screens"`
 	}
@@ -92,4 +134,28 @@ func TestWardScreensBundleColumnsAndLabels(t *testing.T) {
 	}, att.SlotData.Columns[1].Labels)
 	require.Equal(t, "notes", att.SlotData.Columns[2].Key)
 	require.Equal(t, "Observación", att.SlotData.Columns[2].Label)
+
+	assess, ok := bundle.Screens[next.ScreenWardAssessmentsListKey]
+	require.True(t, ok, "falta %s en el bundle", next.ScreenWardAssessmentsListKey)
+	require.Len(t, assess.SlotData.Columns, 3)
+	for i, want := range [][2]string{{"assessment.title", "Evaluación"}, {"assessment.subject_name", "Materia"}, {"due_date", "Vence"}} {
+		require.Equal(t, want[0], assess.SlotData.Columns[i].Key)
+		require.Equal(t, want[1], assess.SlotData.Columns[i].Label)
+	}
+
+	mats, ok := bundle.Screens[next.ScreenWardMaterialsListKey]
+	require.True(t, ok, "falta %s en el bundle", next.ScreenWardMaterialsListKey)
+	require.Len(t, mats.SlotData.Columns, 3)
+	for i, want := range [][2]string{{"title", "Título"}, {"subject_name", "Materia"}, {"created_at", "Publicado"}} {
+		require.Equal(t, want[0], mats.SlotData.Columns[i].Key)
+		require.Equal(t, want[1], mats.SlotData.Columns[i].Label)
+	}
+
+	annDetail, ok := bundle.Screens[next.ScreenAnnouncementDetailKey]
+	require.True(t, ok, "falta %s en el bundle", next.ScreenAnnouncementDetailKey)
+	require.Len(t, annDetail.SlotData.Sections, 3)
+	for i, want := range [][2]string{{"body", "Mensaje"}, {"published_at", "Publicado"}, {"expires_at", "Vigente hasta"}} {
+		require.Equal(t, want[0], annDetail.SlotData.Sections[i].Key)
+		require.Equal(t, want[1], annDetail.SlotData.Sections[i].Label)
+	}
 }
