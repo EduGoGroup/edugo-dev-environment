@@ -77,6 +77,21 @@ func init() {
 		},
 		apiBasePath: next.AnnouncementsAPIBasePath,
 	}
+	bundleExpectations[next.ScreenGuardianDashboardKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "title", "page_title", "api_prefix", "stats_path",
+			"metrics", "shortcuts_label", "error_title", "retry_label", "actions",
+		},
+		slotValues: map[string]string{
+			"api_prefix":      `"academic"`,
+			"stats_path":      `"` + next.GuardianStatsAPIPath + `"`,
+			"title":           `"Inicio"`,
+			"shortcuts_label": `"Ver"`,
+			"error_title":     `"No se pudo cargar el resumen"`,
+			"retry_label":     `"Reintentar"`,
+		},
+		rendering: next.RenderingCombined,
+	}
 }
 
 // TestWardScreensBundleColumnsAndLabels fija las columnas exactas y las cinco
@@ -88,24 +103,41 @@ func TestWardScreensBundleColumnsAndLabels(t *testing.T) {
 
 	var bundle struct {
 		Screens map[string]struct {
-			SlotData struct {
-				Columns []struct {
-					Key    string            `json:"key"`
-					Label  string            `json:"label"`
-					Labels map[string]string `json:"labels"`
-				} `json:"columns"`
-				Sections []struct {
-					Key   string `json:"key"`
-					Label string `json:"label"`
-				} `json:"sections"`
-			} `json:"slot_data"`
+			SlotData json.RawMessage `json:"slot_data"`
 		} `json:"screens"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &bundle), "%s", raw)
 
-	grades, ok := bundle.Screens[next.ScreenWardGradesListKey]
-	require.True(t, ok, "falta %s en el bundle", next.ScreenWardGradesListKey)
-	require.Len(t, grades.SlotData.Columns, 5)
+	decodeSlot := func(key string) struct {
+		Columns []struct {
+			Key    string            `json:"key"`
+			Label  string            `json:"label"`
+			Labels map[string]string `json:"labels"`
+		} `json:"columns"`
+		Sections []struct {
+			Key   string `json:"key"`
+			Label string `json:"label"`
+		} `json:"sections"`
+	} {
+		rawSlot, exists := bundle.Screens[key]
+		require.True(t, exists, "falta %s en el bundle", key)
+		var out struct {
+			Columns []struct {
+				Key    string            `json:"key"`
+				Label  string            `json:"label"`
+				Labels map[string]string `json:"labels"`
+			} `json:"columns"`
+			Sections []struct {
+				Key   string `json:"key"`
+				Label string `json:"label"`
+			} `json:"sections"`
+		}
+		require.NoError(t, json.Unmarshal(rawSlot.SlotData, &out), "%s: %s", key, rawSlot.SlotData)
+		return out
+	}
+
+	grades := decodeSlot(next.ScreenWardGradesListKey)
+	require.Len(t, grades.Columns, 5)
 	wantGradesCols := [][2]string{
 		{"subject_name", "Materia"},
 		{"grade_value", "Nota"},
@@ -114,48 +146,84 @@ func TestWardScreensBundleColumnsAndLabels(t *testing.T) {
 		{"finalized_at", "Cerrada"},
 	}
 	for i, want := range wantGradesCols {
-		require.Equal(t, want[0], grades.SlotData.Columns[i].Key)
-		require.Equal(t, want[1], grades.SlotData.Columns[i].Label)
+		require.Equal(t, want[0], grades.Columns[i].Key)
+		require.Equal(t, want[1], grades.Columns[i].Label)
 	}
 
-	att, ok := bundle.Screens[next.ScreenWardAttendanceListKey]
-	require.True(t, ok, "falta %s en el bundle", next.ScreenWardAttendanceListKey)
-	require.Len(t, att.SlotData.Columns, 3)
-	require.Equal(t, "date", att.SlotData.Columns[0].Key)
-	require.Equal(t, "Fecha", att.SlotData.Columns[0].Label)
-	require.Equal(t, "status", att.SlotData.Columns[1].Key)
-	require.Equal(t, "Estado", att.SlotData.Columns[1].Label)
+	att := decodeSlot(next.ScreenWardAttendanceListKey)
+	require.Len(t, att.Columns, 3)
+	require.Equal(t, "date", att.Columns[0].Key)
+	require.Equal(t, "Fecha", att.Columns[0].Label)
+	require.Equal(t, "status", att.Columns[1].Key)
+	require.Equal(t, "Estado", att.Columns[1].Label)
 	require.Equal(t, map[string]string{
 		"present": "Presente",
 		"absent":  "Ausente",
 		"late":    "Tarde",
 		"excused": "Justificada",
 		"remote":  "Remota",
-	}, att.SlotData.Columns[1].Labels)
-	require.Equal(t, "notes", att.SlotData.Columns[2].Key)
-	require.Equal(t, "Observación", att.SlotData.Columns[2].Label)
+	}, att.Columns[1].Labels)
+	require.Equal(t, "notes", att.Columns[2].Key)
+	require.Equal(t, "Observación", att.Columns[2].Label)
 
-	assess, ok := bundle.Screens[next.ScreenWardAssessmentsListKey]
-	require.True(t, ok, "falta %s en el bundle", next.ScreenWardAssessmentsListKey)
-	require.Len(t, assess.SlotData.Columns, 3)
+	assess := decodeSlot(next.ScreenWardAssessmentsListKey)
+	require.Len(t, assess.Columns, 3)
 	for i, want := range [][2]string{{"assessment.title", "Evaluación"}, {"assessment.subject_name", "Materia"}, {"due_date", "Vence"}} {
-		require.Equal(t, want[0], assess.SlotData.Columns[i].Key)
-		require.Equal(t, want[1], assess.SlotData.Columns[i].Label)
+		require.Equal(t, want[0], assess.Columns[i].Key)
+		require.Equal(t, want[1], assess.Columns[i].Label)
 	}
 
-	mats, ok := bundle.Screens[next.ScreenWardMaterialsListKey]
-	require.True(t, ok, "falta %s en el bundle", next.ScreenWardMaterialsListKey)
-	require.Len(t, mats.SlotData.Columns, 3)
+	mats := decodeSlot(next.ScreenWardMaterialsListKey)
+	require.Len(t, mats.Columns, 3)
 	for i, want := range [][2]string{{"title", "Título"}, {"subject_name", "Materia"}, {"created_at", "Publicado"}} {
-		require.Equal(t, want[0], mats.SlotData.Columns[i].Key)
-		require.Equal(t, want[1], mats.SlotData.Columns[i].Label)
+		require.Equal(t, want[0], mats.Columns[i].Key)
+		require.Equal(t, want[1], mats.Columns[i].Label)
 	}
 
-	annDetail, ok := bundle.Screens[next.ScreenAnnouncementDetailKey]
-	require.True(t, ok, "falta %s en el bundle", next.ScreenAnnouncementDetailKey)
-	require.Len(t, annDetail.SlotData.Sections, 3)
+	annDetail := decodeSlot(next.ScreenAnnouncementDetailKey)
+	require.Len(t, annDetail.Sections, 3)
 	for i, want := range [][2]string{{"body", "Mensaje"}, {"published_at", "Publicado"}, {"expires_at", "Vigente hasta"}} {
-		require.Equal(t, want[0], annDetail.SlotData.Sections[i].Key)
-		require.Equal(t, want[1], annDetail.SlotData.Sections[i].Label)
+		require.Equal(t, want[0], annDetail.Sections[i].Key)
+		require.Equal(t, want[1], annDetail.Sections[i].Label)
+	}
+
+	dashEntry, ok := bundle.Screens[next.ScreenGuardianDashboardKey]
+	require.True(t, ok, "falta %s en el bundle", next.ScreenGuardianDashboardKey)
+	t.Logf("dashboard-guardian slot_data vivo: %s", dashEntry.SlotData)
+	var dash struct {
+		Metrics []struct {
+			Key        string `json:"key"`
+			Label      string `json:"label"`
+			Format     string `json:"format"`
+			CountKey   string `json:"count_key"`
+			EmptyLabel string `json:"empty_label"`
+		} `json:"metrics"`
+		Actions []struct {
+			ID         string `json:"id"`
+			Scope      string `json:"scope"`
+			Label      string `json:"label"`
+			Opens      string `json:"opens"`
+			Permission string `json:"permission"`
+		} `json:"actions"`
+	}
+	require.NoError(t, json.Unmarshal(dashEntry.SlotData, &dash))
+	require.Len(t, dash.Metrics, 3)
+	require.Equal(t, "avg_grade", dash.Metrics[0].Key)
+	require.Equal(t, "attendance_rate", dash.Metrics[1].Key)
+	require.Equal(t, "total_subjects", dash.Metrics[2].Key)
+	require.Len(t, dash.Actions, 5)
+	wantShortcuts := [][4]string{
+		{"open-grades", "Notas", next.ScreenWardGradesListKey, next.PermMyWardsGradesReadOwn},
+		{"open-attendance", "Asistencia", next.ScreenWardAttendanceListKey, next.PermMyWardsAttendanceReadOwn},
+		{"open-assessments", "Evaluaciones", next.ScreenWardAssessmentsListKey, next.PermMyWardsAssessmentsReadOwn},
+		{"open-materials", "Materiales", next.ScreenWardMaterialsListKey, next.PermMyWardsMaterialsReadOwn},
+		{"open-announcements", "Anuncios", next.ScreenAnnouncementsListKey, next.PermAnnouncementsRead},
+	}
+	for i, w := range wantShortcuts {
+		require.Equal(t, w[0], dash.Actions[i].ID)
+		require.Equal(t, "shortcut", dash.Actions[i].Scope)
+		require.Equal(t, w[1], dash.Actions[i].Label)
+		require.Equal(t, w[2], dash.Actions[i].Opens)
+		require.Equal(t, w[3], dash.Actions[i].Permission)
 	}
 }

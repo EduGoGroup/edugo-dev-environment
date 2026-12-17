@@ -58,15 +58,29 @@ var routeScopePermissions = map[string]string{
 	next.PermAssessmentsCreate: assessmentsPath,
 }
 
+// menuOnlyPermissions son permisos que abren una entrada de menú y una pantalla
+// del contrato (como `dashboard.view`), sin ser exigidos por una ruta de datos
+// propia (el tablero pide datos a `/api/v1/guardians/me/stats`, que exige los
+// dos `:own` del representante).
+var menuOnlyPermissions = map[string]string{
+	next.PermDashboardView: next.ScreenGuardianDashboardKey,
+}
+
 // TestEveryGrantIsUsedByAnAllowedCell afirma que la línea no siembra un grant
 // «por si acaso»: cada uno abre al menos una celda permitida de routeTable (o
-// acota una ruta permitida en routeScopePermissions). El comodín de super_admin
-// queda exento (nadie entra con él).
+// acota una ruta permitida en routeScopePermissions, o abre una pantalla en
+// menuOnlyPermissions). El comodín de super_admin queda exento.
 func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 	contract := next.BuildContract()
 	roleNames := map[string]string{}
 	for _, role := range contract.Roles {
 		roleNames[role.ID.String()] = role.Name
+	}
+	screenPerms := map[string]string{}
+	for _, s := range contract.Screens {
+		if s.RequiredPermission != nil {
+			screenPerms[s.ScreenKey] = *s.RequiredPermission
+		}
 	}
 
 	for _, grant := range contract.Grants {
@@ -75,6 +89,9 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 		}
 		role := roleNames[grant.RoleID.String()]
 		used := false
+		if screenKey, ok := menuOnlyPermissions[grant.Pattern]; ok && screenPerms[screenKey] == grant.Pattern {
+			used = true
+		}
 		scopedPath := routeScopePermissions[grant.Pattern]
 		for _, r := range routeTable {
 			if !r.allows(role) {
@@ -135,6 +152,7 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 			DetailPath       string `json:"detail_path"`
 			ReviewAnswerPath string `json:"review_answer_path"`
 			FinalizePath     string `json:"finalize_path"`
+			StatsPath        string `json:"stats_path"`
 		}
 		require.NoError(t, json.Unmarshal(screen.SlotData, &slot), screen.ScreenKey)
 
@@ -154,12 +172,27 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 					"review_answer_path": slot.ReviewAnswerPath,
 					"finalize_path":      slot.FinalizePath,
 				}
+			case "dashboard":
+				requiredPaths = map[string]string{
+					"stats_path": slot.StatsPath,
+				}
 			default:
 				t.Fatalf("%s: patrón combinado desconocido %q", screen.ScreenKey, pattern)
 			}
 			for key, path := range requiredPaths {
 				require.NotEmptyf(t, path, "%s: falta la ruta combinada %s", screen.ScreenKey, key)
 				require.Truef(t, inTable(path), "%s: %s (%q) no es una ruta de la tabla", screen.ScreenKey, key, path)
+			}
+			for _, act := range slot.ActionsAdded {
+				if act.Opens == "" {
+					continue
+				}
+				target, ok := screensByKey[act.Opens]
+				require.Truef(t, ok, "%s: acción %q abre pantalla %q fuera del contrato", screen.ScreenKey, act.ID, act.Opens)
+				require.NotNilf(t, target.requiredPermission, "%s: pantalla destino %q sin required_permission", screen.ScreenKey, act.Opens)
+				require.Equalf(t, *target.requiredPermission, act.Permission,
+					"%s: acción %q pide permiso %q pero %q exige %q",
+					screen.ScreenKey, act.ID, act.Permission, act.Opens, *target.requiredPermission)
 			}
 			requirePermissionInTable(t, screen.ScreenKey, screen.RequiredPermission)
 			continue
@@ -195,9 +228,12 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 }
 
 // requirePermissionInTable afirma que el permiso de una pantalla lo exige
-// alguna ruta de la tabla.
+// alguna ruta de la tabla (o es un permiso exclusivo de menú/pantalla en menuOnlyPermissions).
 func requirePermissionInTable(t *testing.T, screenKey string, permission *string) {
 	t.Helper()
+	if permission != nil && menuOnlyPermissions[*permission] == screenKey {
+		return
+	}
 	for _, r := range routeTable {
 		if permission != nil && r.Permission == *permission {
 			return
@@ -285,8 +321,10 @@ func TestMenuPerRole(t *testing.T) {
 		menuItem{Key: next.ResourceAssessmentsStudentKey, DisplayName: "Mis evaluaciones", Icon: "clipboard"})
 
 	guardianMenu := menuOf(guardianSession(t).AccessToken)
-	require.Len(t, guardianMenu, 1)
+	require.Len(t, guardianMenu, 2)
 	requireBranch(guardianMenu[0],
+		next.ResourceDashboardKey, "Inicio", "dashboard")
+	requireBranch(guardianMenu[1],
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"},
 		menuItem{Key: next.ResourceMyWardsGradesKey, DisplayName: "Notas", Icon: "award"},
@@ -422,13 +460,14 @@ var bundleExpectations = map[string]screenExpectation{
 	},
 }
 
-// TestBundleCarriesTheFifteenScreens afirma que los bundles del docente, la
-// estudiante y el representante llevan las quince pantallas de la línea (las
-// diez hasta HU-02.6, las dos de notas/asistencia HU-03.3 y las tres de
-// evaluaciones, materiales y lectura de anuncio HU-03.4), y ninguna más, con su
-// slot_data completo y con las acciones de la plantilla resueltas (ADR 0003).
-func TestBundleCarriesTheFifteenScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 15, "la línea lleva 15 pantallas")
+// TestBundleCarriesTheSixteenScreens afirma que los bundles del docente, la
+// estudiante y el representante llevan las dieciséis pantallas de la línea (las
+// diez hasta HU-02.6, las dos de notas/asistencia HU-03.3, las tres de
+// evaluaciones, materiales y lectura de anuncio HU-03.4 y el panel del
+// representante HU-03.5), y ninguna más, con su slot_data completo y con las
+// acciones de la plantilla resueltas (ADR 0003).
+func TestBundleCarriesTheSixteenScreens(t *testing.T) {
+	require.Len(t, bundleExpectations, 16, "la línea lleva 16 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
 		next.RoleStudent:  exchange(t, next.StudentEmail),
