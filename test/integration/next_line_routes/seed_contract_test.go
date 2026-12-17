@@ -22,6 +22,7 @@ import (
 // una lleva su API; darla de alta en el enum de edugo-shared la saca de aquí.
 var learningLocalPermissions = map[string]string{
 	next.PermAssessmentsStudentAttempt: apiLearning,
+	next.PermMyWardsMaterialsDownload:  apiLearning,
 }
 
 // TestPermissionKeysExistEverywhere cruza cada clave de la línea con
@@ -460,14 +461,12 @@ var bundleExpectations = map[string]screenExpectation{
 	},
 }
 
-// TestBundleCarriesTheSixteenScreens afirma que los bundles del docente, la
-// estudiante y el representante llevan las dieciséis pantallas de la línea (las
-// diez hasta HU-02.6, las dos de notas/asistencia HU-03.3, las tres de
-// evaluaciones, materiales y lectura de anuncio HU-03.4 y el panel del
-// representante HU-03.5), y ninguna más, con su slot_data completo y con las
-// acciones de la plantilla resueltas (ADR 0003).
-func TestBundleCarriesTheSixteenScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 16, "la línea lleva 16 pantallas")
+// TestBundleCarriesTheEighteenScreens afirma que los bundles del docente, la
+// estudiante y el representante llevan las dieciocho pantallas de la línea
+// (incluidas `ward-material-detail` y `ward-assessment-result` de la HU-03.6),
+// y ninguna más, con su slot_data completo y con las acciones resueltas.
+func TestBundleCarriesTheEighteenScreens(t *testing.T) {
+	require.Len(t, bundleExpectations, 18, "la línea lleva 18 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:  teacherSession(t),
 		next.RoleStudent:  exchange(t, next.StudentEmail),

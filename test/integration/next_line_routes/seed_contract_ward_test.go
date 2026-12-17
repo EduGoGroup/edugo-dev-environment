@@ -92,6 +92,28 @@ func init() {
 		},
 		rendering: next.RenderingCombined,
 	}
+	bundleExpectations[next.ScreenWardMaterialDetailKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "api_prefix", "api_base_path", "item_path", "title_key", "sections", "files", "actions",
+		},
+		slotValues: map[string]string{
+			"api_prefix": `"learning"`,
+			"item_path":  `"/{id}"`,
+			"title_key":  `"title"`,
+		},
+		apiBasePath:   next.WardMaterialsAPIBasePath,
+		actionsPrefix: next.PermMyWardsMaterialsDownload,
+	}
+	bundleExpectations[next.ScreenWardAssessmentResultKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "api_prefix", "api_base_path", "item_path", "sections", "result",
+		},
+		slotValues: map[string]string{
+			"api_prefix": `"learning"`,
+			"item_path":  `"/{id}/result"`,
+		},
+		apiBasePath: next.WardAssessmentsAPIBasePath,
+	}
 }
 
 // TestWardScreensBundleColumnsAndLabels fija las columnas exactas y las cinco
