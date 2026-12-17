@@ -69,26 +69,29 @@ func TestGuardianWardMaterialDownloadAndResult(t *testing.T) {
 		})
 	}
 
-	// R3: Sofía E-4 (passed: true, 71.43) y E-5 (passed: false).
+	// R3: Sofía E-4 (passed: true, 71,43 %) y E-5 (passed: false, 33,33 %).
 	t.Run("R3_Sofia_E4_and_E5", func(t *testing.T) {
 		for _, tc := range []struct {
-			assessmentID string
-			wantPassed   bool
+			assessmentID   string
+			wantPassed     bool
+			wantPercentage float64
 		}{
-			{next.AssessmentReadingID, true},
-			{next.AssessmentIntegersID, false},
+			{next.AssessmentReadingID, true, 71.43},
+			{next.AssessmentIntegersID, false, 33.33},
 		} {
 			st, raw := call(t, learning(t), http.MethodGet, "/api/v1/me/wards/assessments/"+tc.assessmentID+"/result", sofiaToken, nil)
 			require.Equalf(t, http.StatusOK, st, "%s", raw)
 			require.NotContains(t, string(raw), `"review_source"`)
 			var res struct {
 				Attempt struct {
-					Passed *bool `json:"passed"`
+					Passed     *bool   `json:"passed"`
+					Percentage float64 `json:"percentage"`
 				} `json:"attempt"`
 			}
 			require.NoError(t, json.Unmarshal(raw, &res))
 			require.NotNil(t, res.Attempt.Passed)
 			require.Equal(t, tc.wantPassed, *res.Attempt.Passed)
+			require.InDelta(t, tc.wantPercentage, res.Attempt.Percentage, 0.01)
 		}
 	})
 
