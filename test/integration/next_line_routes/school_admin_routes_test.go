@@ -1,0 +1,175 @@
+//go:build integration
+
+package next_line_routes_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/EduGoGroup/edugo-dev-environment/test/integration/internal/roleflow"
+	"github.com/EduGoGroup/edugo-infrastructure/postgres/entities"
+	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
+)
+
+const (
+	schoolStatsPath = next.SchoolStatsAPIPath
+	unitsPath       = next.UnitsAPIBasePath
+)
+
+var schoolAdminOnly = []string{next.RoleSchoolAdmin}
+
+// schoolAdminRoutes son las rutas del directivo que se suman en la AR-04.1:
+// los indicadores de la escuela, la lista de unidades y el resolve del panel.
+var schoolAdminRoutes = []route{
+	{apiAcademic, http.MethodGet, schoolStatsPath, next.PermReportsStatsSchool, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodGet, unitsPath, next.PermContextBrowseUnits, http.StatusOK, schoolAdminOnly},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenSchoolAdminDashboardKey, "", http.StatusOK, everyRole},
+}
+
+func init() {
+	bundleExpectations[next.ScreenSchoolAdminDashboardKey] = screenExpectation{
+		slotKeys: []string{
+			"rendering", "title", "page_title", "api_prefix", "stats_path",
+			"metrics", "shortcuts_label", "error_title", "retry_label", "actions",
+		},
+		slotValues: map[string]string{
+			"api_prefix":      `"academic"`,
+			"stats_path":      `"` + next.SchoolStatsAPIPath + `"`,
+			"title":           `"Inicio"`,
+			"shortcuts_label": `"Ver"`,
+			"error_title":     `"No se pudo cargar el resumen"`,
+			"retry_label":     `"Reintentar"`,
+		},
+		rendering:     next.RenderingCombined,
+		actionsPrefix: next.PermAnnouncementsRead,
+	}
+}
+
+// requiresUnit indica si una ruta exige unidad activa en el contexto
+// (`RequireActiveContext` antes de comprobar el permiso): toda ruta de
+// learning y las de academic bajo `/api/v1/me/`.
+func requiresUnit(r route) bool {
+	return r.API == apiLearning || (r.API == apiAcademic && strings.HasPrefix(r.Path, "/api/v1/me/"))
+}
+
+// requireNoActiveUnit afirma el rechazo por falta de unidad (428 NO_ACTIVE_UNIT).
+func requireNoActiveUnit(t *testing.T, label string, status int, raw []byte) {
+	t.Helper()
+	require.Equalf(t, http.StatusPreconditionRequired, status, "%s: %s", label, raw)
+	var out struct {
+		Code string `json:"code"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &out), "%s: %s", label, raw)
+	require.Equalf(t, "NO_ACTIVE_UNIT", out.Code, "%s: %s", label, raw)
+}
+
+// schoolAdminSession canjea a admin.sanignacio, que entra directo en San
+// Ignacio sin unidad activa.
+func schoolAdminSession(t *testing.T) session {
+	t.Helper()
+	s := exchange(t, next.SchoolAdminEmail)
+	require.NotNil(t, s.ActiveContext, "el directivo debe entrar directo con contexto de escuela")
+	require.Equal(t, next.RoleSchoolAdmin, s.ActiveContext.RoleName)
+	require.Equal(t, next.SchoolSanIgnacioID, s.ActiveContext.SchoolID)
+	require.Empty(t, s.ActiveContext.AcademicUnitID)
+	return s
+}
+
+// TestSchoolAdminIdentityRoutes recorre los casos de identity del directivo
+// (tabla del §2 de la AR-04.1) y afirma que los otros tres roles no ganan
+// `reports.*` ni `context.*`.
+func TestSchoolAdminIdentityRoutes(t *testing.T) {
+	identity := roleflow.Get().Server
+
+	t.Run("exchange resolves to San Ignacio without unit and with six grants", func(t *testing.T) {
+		s := schoolAdminSession(t)
+		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
+		require.ElementsMatch(t, []string{
+			next.PermAnnouncementsRead,
+			next.PermAnnouncementsCreate,
+			next.PermAnnouncementsUpdate,
+			next.PermAnnouncementsDelete,
+			next.PermReportsStatsSchool,
+			next.PermContextBrowseUnits,
+		}, s.ActiveContext.Grants.Allow)
+	})
+
+	t.Run("units for San Ignacio return two units and Academy zero", func(t *testing.T) {
+		s := schoolAdminSession(t)
+
+		type unitsResp struct {
+			Units []struct {
+				ID string `json:"id"`
+			} `json:"units"`
+			Total int `json:"total"`
+		}
+
+		status, raw := roleflow.GetJSON(t, identity,
+			"/api/v1/auth/contexts/schools/"+next.SchoolSanIgnacioID+"/units", s.AccessToken)
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		var si unitsResp
+		require.NoError(t, json.Unmarshal(raw, &si), "%s", raw)
+		require.Equal(t, 2, si.Total)
+		require.Len(t, si.Units, 2)
+		require.ElementsMatch(t, []string{next.UnitSanIgnacioRootID, next.UnitFifthAID},
+			[]string{si.Units[0].ID, si.Units[1].ID})
+
+		status, raw = roleflow.GetJSON(t, identity,
+			"/api/v1/auth/contexts/schools/"+next.SchoolAcademyID+"/units", s.AccessToken)
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		var ac unitsResp
+		require.NoError(t, json.Unmarshal(raw, &ac), "%s", raw)
+		require.Equal(t, 0, ac.Total)
+		require.Empty(t, ac.Units)
+	})
+
+	t.Run("re-exchange with desired_context school preserves context without unit", func(t *testing.T) {
+		status, raw := roleflow.Exchange(t, identity, next.SchoolAdminEmail, &roleflow.DesiredContext{
+			SchoolID: next.SchoolSanIgnacioID,
+		})
+		require.Equalf(t, http.StatusOK, status, "%s", raw)
+		s := parseSession(t, raw)
+		require.NotNil(t, s.ActiveContext)
+		require.Equal(t, next.RoleSchoolAdmin, s.ActiveContext.RoleName)
+		require.Equal(t, next.SchoolSanIgnacioID, s.ActiveContext.SchoolID)
+		require.Empty(t, s.ActiveContext.AcademicUnitID)
+		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
+	})
+
+	t.Run("other roles do not gain reports or context grants", func(t *testing.T) {
+		others := []session{
+			teacherSession(t),
+			exchange(t, next.StudentEmail),
+			guardianSession(t),
+		}
+		for _, s := range others {
+			for _, g := range s.ActiveContext.Grants.Allow {
+				require.Falsef(t, strings.HasPrefix(g, "reports.") || strings.HasPrefix(g, "context."),
+					"el rol %s no debe recibir %q", s.ActiveContext.RoleName, g)
+			}
+		}
+	})
+}
+
+// TestSchoolAdminRouteBitesWithoutTheGrant es el caso rojo del directivo: sin
+// `reports.stats.school`, GET /api/v1/stats/school responde 403.
+func TestSchoolAdminRouteBitesWithoutTheGrant(t *testing.T) {
+	db := roleflow.Get().DB
+
+	var grant entities.RoleGrant
+	require.NoError(t, db.Where("role_id = ? AND pattern = ?", next.RoleSchoolAdminID, next.PermReportsStatsSchool).
+		First(&grant).Error)
+	require.NoError(t, db.Delete(&grant).Error)
+	t.Cleanup(func() { require.NoError(t, db.Create(&grant).Error) })
+
+	admin := schoolAdminSession(t)
+	require.NotContains(t, admin.ActiveContext.Grants.Allow, next.PermReportsStatsSchool)
+
+	status, raw := call(t, academic(t), http.MethodGet, schoolStatsPath, admin.AccessToken, nil)
+	requireDenied(t, "directivo sin reports.stats.school", status, raw)
+	t.Logf("rojo, como debe: status=%d body=%s", status, raw)
+}

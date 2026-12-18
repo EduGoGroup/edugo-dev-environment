@@ -68,15 +68,16 @@ const (
 )
 
 var (
-	everyRole           = []string{next.RoleTeacher, next.RoleStudent, next.RoleGuardian}
-	announcementReaders = []string{next.RoleTeacher, next.RoleGuardian}
+	everyRole           = []string{next.RoleTeacher, next.RoleStudent, next.RoleGuardian, next.RoleSchoolAdmin}
+	announcementReaders = []string{next.RoleTeacher, next.RoleGuardian, next.RoleSchoolAdmin}
+	announcementWriters = []string{next.RoleTeacher, next.RoleSchoolAdmin}
 	teacherOnly         = []string{next.RoleTeacher}
 	studentOnly         = []string{next.RoleStudent}
 )
 
 // routeTable son las rutas de platform, learning y academic de la tabla. Las de
 // identity (canje y contextos) se recorren aparte porque no llevan permiso.
-var routeTable = append([]route{
+var routeTable = append(append([]route{
 	{apiPlatform, http.MethodGet, "/api/v1/menu", "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, "/api/v1/sync/bundle", "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodPost, "/api/v1/sync/delta", "", http.StatusOK, everyRole},
@@ -89,9 +90,9 @@ var routeTable = append([]route{
 	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAttemptReviewDetailKey, "", http.StatusOK, everyRole},
 	{apiPlatform, http.MethodGet, announcementsPath, next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
 	{apiPlatform, http.MethodGet, announcementsPath + "/:id", next.PermAnnouncementsRead, http.StatusOK, announcementReaders},
-	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, teacherOnly},
-	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, teacherOnly},
-	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, teacherOnly},
+	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, announcementWriters},
+	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, announcementWriters},
+	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, announcementWriters},
 	// Las del estudiante (HU-02.1). download-url da 200 porque learning firma
 	// con el almacenamiento de la suite (storageEndpoint), sin red.
 	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
@@ -112,7 +113,7 @@ var routeTable = append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, wardRoutes...)
+}, wardRoutes...), schoolAdminRoutes...)
 
 // server devuelve el servidor que sirve la ruta.
 func (r route) server(t *testing.T) *httptest.Server {
@@ -131,7 +132,7 @@ func (r route) server(t *testing.T) *httptest.Server {
 // archivo sembrados, E-1 para empezar y, para guardar y entregar, un intento de
 // E-1 que la estudiante abre aquí; en platform, un anuncio propio del docente
 // creado aquí (el PUT y el DELETE lo consumen).
-func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) string {
+func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBearer string) string {
 	t.Helper()
 	path := r.Path
 	if r.API == apiLearning {
@@ -164,7 +165,7 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer string) s
 		return strings.Replace(path, ":id", next.MaterialFractionsID, 1)
 	}
 	if strings.Contains(path, ":id") {
-		path = strings.Replace(path, ":id", createAnnouncement(t, teacherBearer), 1)
+		path = strings.Replace(path, ":id", createAnnouncement(t, authorBearer), 1)
 	}
 	return path
 }
@@ -294,20 +295,29 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 45, "la tabla lleva 45 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 48, "la tabla lleva 48 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
-		next.RoleTeacher:  teacherSession(t),
-		next.RoleStudent:  exchange(t, next.StudentEmail),
-		next.RoleGuardian: guardianSession(t),
+		next.RoleTeacher:     teacherSession(t),
+		next.RoleStudent:     exchange(t, next.StudentEmail),
+		next.RoleGuardian:    guardianSession(t),
+		next.RoleSchoolAdmin: schoolAdminSession(t),
 	}
 
 	for _, r := range routeTable {
 		for role, s := range sessions {
 			t.Run(role+" "+r.Method+" "+r.Path, func(t *testing.T) {
-				path := r.concretePath(t, sessions[next.RoleTeacher].AccessToken, sessions[next.RoleStudent].AccessToken)
+				authorBearer := sessions[next.RoleTeacher].AccessToken
+				if r.API == apiPlatform && r.Method != http.MethodGet && r.allows(role) {
+					authorBearer = s.AccessToken
+				}
+				path := r.concretePath(t, sessions[next.RoleTeacher].AccessToken, sessions[next.RoleStudent].AccessToken, authorBearer)
 				status, raw := call(t, r.server(t), r.Method, path, s.AccessToken, r.body())
 				if r.allows(role) {
 					require.Equalf(t, r.OK, status, "%s", raw)
+					return
+				}
+				if s.ActiveContext.AcademicUnitID == "" && requiresUnit(r) {
+					requireNoActiveUnit(t, role+" "+r.Method+" "+r.Path, status, raw)
 					return
 				}
 				requireDenied(t, role+" "+r.Method+" "+r.Path, status, raw)
