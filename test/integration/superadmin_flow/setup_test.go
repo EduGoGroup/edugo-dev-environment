@@ -255,7 +255,7 @@ func startPlatformServer(db *gorm.DB) *httptest.Server {
 
 	log := newNoOpLogger()
 	auditLog := audit.NewNoopAuditLogger()
-	c, err := platformBuilder.NewContainer(db, log, cfg, auditLog, nil)
+	c, err := platformBuilder.NewContainer(db, log, cfg, auditLog)
 	if err != nil {
 		panic(fmt.Sprintf("platform container: %v", err))
 	}

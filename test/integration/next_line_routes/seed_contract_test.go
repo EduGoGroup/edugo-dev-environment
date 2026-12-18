@@ -332,6 +332,14 @@ func TestMenuPerRole(t *testing.T) {
 		menuItem{Key: next.ResourceMyWardsAttendanceKey, DisplayName: "Asistencia", Icon: "check-square"},
 		menuItem{Key: next.ResourceMyWardsAssessmentsKey, DisplayName: "Evaluaciones", Icon: "clipboard"},
 		menuItem{Key: next.ResourceMyWardsMaterialsKey, DisplayName: "Materiales", Icon: "book"})
+
+	schoolAdminMenu := menuOf(schoolAdminSession(t).AccessToken)
+	require.Len(t, schoolAdminMenu, 2)
+	requireBranch(schoolAdminMenu[0],
+		next.ResourceReportsKey, "Inicio", "dashboard")
+	requireBranch(schoolAdminMenu[1],
+		next.ResourceAcademicKey, "Académico", "graduation-cap",
+		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -466,11 +474,12 @@ var bundleExpectations = map[string]screenExpectation{
 // (incluidas `ward-material-detail` y `ward-assessment-result` de la HU-03.6),
 // y ninguna más, con su slot_data completo y con las acciones resueltas.
 func TestBundleCarriesTheEighteenScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 18, "la línea lleva 18 pantallas")
+	require.Len(t, bundleExpectations, 19, "la línea lleva 19 pantallas")
 	sessions := map[string]session{
-		next.RoleTeacher:  teacherSession(t),
-		next.RoleStudent:  exchange(t, next.StudentEmail),
-		next.RoleGuardian: guardianSession(t),
+		next.RoleTeacher:     teacherSession(t),
+		next.RoleStudent:     exchange(t, next.StudentEmail),
+		next.RoleGuardian:    guardianSession(t),
+		next.RoleSchoolAdmin: schoolAdminSession(t),
 	}
 	for role, s := range sessions {
 		t.Run(role, func(t *testing.T) {

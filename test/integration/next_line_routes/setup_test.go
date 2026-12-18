@@ -89,7 +89,7 @@ func platform(t *testing.T) *httptest.Server {
 			},
 		}
 		log := &noOpLogger{}
-		c, err := platformBuilder.NewContainer(roleflow.Get().DB, log, cfg, audit.NewNoopAuditLogger(), nil)
+		c, err := platformBuilder.NewContainer(roleflow.Get().DB, log, cfg, audit.NewNoopAuditLogger())
 		require.NoError(t, err, "platform container")
 		platformServer = httptest.NewServer(c.SetupRouter(cfg, log, "dev", "dev"))
 	})
