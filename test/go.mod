@@ -3,7 +3,7 @@ module github.com/EduGoGroup/edugo-dev-environment/test
 go 1.27.5
 
 require (
-	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.48
+	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.49
 	github.com/EduGoGroup/edugo-shared/audit v0.900.1
 	github.com/EduGoGroup/edugo-shared/auth v0.900.5
 	github.com/EduGoGroup/edugo-shared/common v0.900.6
@@ -27,7 +27,6 @@ require (
 require (
 	dario.cat/mergo v1.0.2 // indirect
 	github.com/Azure/go-ansiterm v0.0.0-20261006220739-8c912ac31dd4 // indirect
-	github.com/EduGoGroup/edugo-shared/cache/redis v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/config v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/export v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/messaging/events v0.900.4 // indirect
@@ -124,7 +123,6 @@ require (
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.63.0 // indirect
 	github.com/rabbitmq/amqp091-go v1.16.0 // indirect
-	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
 	github.com/shirou/gopsutil/v4 v4.26.6 // indirect
 	github.com/sirupsen/logrus v1.10.2 // indirect
@@ -157,7 +155,6 @@ require (
 	go.opentelemetry.io/otel/sdk/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
-	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
