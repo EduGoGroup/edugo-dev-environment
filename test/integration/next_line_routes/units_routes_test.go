@@ -216,7 +216,9 @@ func TestUnitsLifecycleAndParentName(t *testing.T) {
 		"parent_unit_id": next.UnitSanIgnacioRootID,
 	})
 	require.Equalf(t, http.StatusOK, status, "PUT unidad: %s", raw)
-	require.Equal(t, renamed, getUnit(t, admin.AccessToken, id, http.StatusOK).DisplayName)
+	edited := getUnit(t, admin.AccessToken, id, http.StatusOK)
+	require.Equal(t, renamed, edited.DisplayName)
+	require.Equal(t, next.UnitSanIgnacioRootID, edited.ParentUnitID)
 
 	status, raw = call(t, academic(t), http.MethodDelete, unitsPath+"/"+id, admin.AccessToken, nil)
 	require.Equalf(t, http.StatusNoContent, status, "DELETE unidad: %s", raw)
