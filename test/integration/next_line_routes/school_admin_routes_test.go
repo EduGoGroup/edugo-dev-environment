@@ -85,7 +85,7 @@ func schoolAdminSession(t *testing.T) session {
 func TestSchoolAdminIdentityRoutes(t *testing.T) {
 	identity := roleflow.Get().Server
 
-	t.Run("exchange resolves to San Ignacio without unit and with six grants", func(t *testing.T) {
+	t.Run("exchange resolves to San Ignacio without unit and with ten grants", func(t *testing.T) {
 		s := schoolAdminSession(t)
 		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
 		require.ElementsMatch(t, []string{
@@ -95,6 +95,10 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 			next.PermAnnouncementsDelete,
 			next.PermReportsStatsSchool,
 			next.PermContextBrowseUnits,
+			next.PermUnitsRead,
+			next.PermUnitsCreate,
+			next.PermUnitsUpdate,
+			next.PermUnitsDelete,
 		}, s.ActiveContext.Grants.Allow)
 	})
 
@@ -148,7 +152,7 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 		}
 		for _, s := range others {
 			for _, g := range s.ActiveContext.Grants.Allow {
-				require.Falsef(t, strings.HasPrefix(g, "reports.") || strings.HasPrefix(g, "context."),
+				require.Falsef(t, strings.HasPrefix(g, "reports.") || strings.HasPrefix(g, "context.") || strings.HasPrefix(g, "academic.units."),
 					"el rol %s no debe recibir %q", s.ActiveContext.RoleName, g)
 			}
 		}
