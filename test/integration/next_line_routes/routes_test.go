@@ -113,7 +113,7 @@ var routeTable = append(append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, wardRoutes...), schoolAdminRoutes...)
+}, wardRoutes...), append(schoolAdminRoutes, unitRoutes...)...)
 
 // server devuelve el servidor que sirve la ruta.
 func (r route) server(t *testing.T) *httptest.Server {
@@ -164,6 +164,9 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBe
 		path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
 		return strings.Replace(path, ":id", next.MaterialFractionsID, 1)
 	}
+	if r.API == apiAcademic {
+		return unitConcretePath(t, r)
+	}
 	if strings.Contains(path, ":id") {
 		path = strings.Replace(path, ":id", createAnnouncement(t, authorBearer), 1)
 	}
@@ -181,6 +184,9 @@ func (r route) allows(role string) bool {
 
 // body es el cuerpo que la ruta necesita para pasar la validación.
 func (r route) body() any {
+	if b, ok := unitBody(r); ok {
+		return b
+	}
 	switch {
 	case r.Path == attemptAnswerPath:
 		// La primera de E-1 es de opción: la respuesta es el texto de la opción.
@@ -295,7 +301,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 48, "la tabla lleva 48 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 53, "la tabla lleva 53 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
