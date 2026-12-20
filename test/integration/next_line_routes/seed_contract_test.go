@@ -474,7 +474,7 @@ var bundleExpectations = map[string]screenExpectation{
 // estudiante, el representante y el directivo llevan las veintiún pantallas de
 // la línea (incluidas `units-list` y `units-form` de la HU-04.2), y ninguna
 // más, con su slot_data completo y con las acciones resueltas.
-func TestBundleCarriesTheEighteenScreens(t *testing.T) {
+func TestBundleCarriesTheLineScreens(t *testing.T) {
 	require.Len(t, bundleExpectations, 21, "la línea lleva 21 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),

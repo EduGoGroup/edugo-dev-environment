@@ -173,8 +173,9 @@ func unitBody(r route) (any, bool) {
 }
 
 // TestUnitsLifecycleAndParentName comprueba el borde de la ficha (HU-04.2):
-// el GET tras crear la encuentra con parent_unit_name, la lista también trae
-// parent_unit_name (D1) y tras retirar el GET responde 404.
+// el GET tras crear la encuentra con parent_unit_name, la lista también lo
+// trae, el GET relee lo que cambió el PUT, tras retirar responde 404 y tras
+// restaurar la vuelve a encontrar (CA-04.E.escritura).
 func TestUnitsLifecycleAndParentName(t *testing.T) {
 	admin := schoolAdminSession(t)
 	id := createZZUnit(t, admin.AccessToken)
@@ -207,9 +208,43 @@ func TestUnitsLifecycleAndParentName(t *testing.T) {
 	}
 	require.True(t, found, "la unidad recién creada no apareció en la lista")
 
+	// CA-04.E.escritura: el PUT deja su cambio y el GET lo confirma, con el
+	// padre en su sitio.
+	const renamed = "ZZ Unidad renombrada"
+	status, raw = call(t, academic(t), http.MethodPut, unitsPath+"/"+id, admin.AccessToken, map[string]any{
+		"display_name":   renamed,
+		"parent_unit_id": next.UnitSanIgnacioRootID,
+	})
+	require.Equalf(t, http.StatusOK, status, "PUT unidad: %s", raw)
+	require.Equal(t, renamed, getUnit(t, admin.AccessToken, id, http.StatusOK).DisplayName)
+
 	status, raw = call(t, academic(t), http.MethodDelete, unitsPath+"/"+id, admin.AccessToken, nil)
 	require.Equalf(t, http.StatusNoContent, status, "DELETE unidad: %s", raw)
+	getUnit(t, admin.AccessToken, id, http.StatusNotFound)
 
-	status, raw = call(t, academic(t), http.MethodGet, unitsPath+"/"+id, admin.AccessToken, nil)
-	require.Equalf(t, http.StatusNotFound, status, "GET tras retirar: %s", raw)
+	// Restaurar la devuelve: el GET vuelve a encontrarla con su nombre y su padre.
+	status, raw = call(t, academic(t), http.MethodPost, unitsPath+"/"+id+"/restore", admin.AccessToken, nil)
+	require.Equalf(t, http.StatusOK, status, "restaurar unidad: %s", raw)
+	restored := getUnit(t, admin.AccessToken, id, http.StatusOK)
+	require.Equal(t, renamed, restored.DisplayName)
+	require.Equal(t, next.UnitSanIgnacioRootID, restored.ParentUnitID)
+}
+
+// unitView es lo que la prueba relee de una unidad.
+type unitView struct {
+	ID           string `json:"id"`
+	DisplayName  string `json:"display_name"`
+	ParentUnitID string `json:"parent_unit_id"`
+}
+
+// getUnit pide la unidad y exige el status dado; con 200 devuelve lo leído.
+func getUnit(t *testing.T, bearer, id string, want int) unitView {
+	t.Helper()
+	status, raw := call(t, academic(t), http.MethodGet, unitsPath+"/"+id, bearer, nil)
+	require.Equalf(t, want, status, "GET unidad %s: %s", id, raw)
+	var out unitView
+	if want == http.StatusOK {
+		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
+	}
+	return out
 }
