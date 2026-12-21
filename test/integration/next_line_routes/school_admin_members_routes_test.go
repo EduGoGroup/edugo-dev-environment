@@ -18,16 +18,18 @@ import (
 const (
 	membershipsPath    = next.MembershipsAPIBasePath
 	membershipByIDPath = membershipsPath + "/:id"
+	memberExpirePath   = membershipByIDPath + "/expire"
 	unknownUnitID      = "ac000000-0000-0000-0000-0000000000ff"
 )
 
 // memberRoutes son las rutas de los miembros (HU-04.5): solo el directivo lee y
-// mueve; borrar no lo concede la línea a nadie.
+// mueve; borrar y dar de baja no los concede la línea a nadie (R-182).
 var memberRoutes = []route{
 	{apiAcademic, http.MethodGet, membershipsPath, next.PermMembershipsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, membershipByIDPath, next.PermMembershipsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPut, membershipByIDPath, next.PermMembershipsUpdate, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodDelete, membershipByIDPath, "academic.memberships.delete", http.StatusOK, nil},
+	{apiAcademic, http.MethodPost, memberExpirePath, "academic.memberships.revoke", http.StatusOK, nil},
 }
 
 func init() {
@@ -185,6 +187,22 @@ func TestSchoolAdminMembers(t *testing.T) {
 		http.StatusNotFound, "UNIT_NOT_FOUND")
 	requireMemberRefused(t, bearer, next.MembershipSchoolAdminSanIgnacioID, next.UnitFifthAID,
 		http.StatusConflict, "MEMBERSHIP_IS_YOURS")
+}
+
+// TestSchoolAdminCannotWithdraw: mover no autoriza a dar de baja (R-182). Con su
+// sesión de verdad, el directivo recibe 403 en las dos puertas de la baja, sobre
+// un alumno y sobre su propia membresía, y nada cambia en la base.
+func TestSchoolAdminCannotWithdraw(t *testing.T) {
+	bearer := schoolAdminSession(t).AccessToken
+	for _, member := range []string{next.MembershipFillerMateoID, next.MembershipSchoolAdminSanIgnacioID} {
+		before := memberInDB(t, member)
+		status, raw := call(t, academic(t), http.MethodPost, membershipsPath+"/"+member+"/expire", bearer, nil)
+		require.Equalf(t, http.StatusForbidden, status, "expire: %s", raw)
+		status, raw = call(t, academic(t), http.MethodPut, membershipsPath+"/"+member, bearer,
+			map[string]any{"is_active": false})
+		require.Equalf(t, http.StatusForbidden, status, "PUT is_active=false: %s", raw)
+		require.Equal(t, before, memberInDB(t, member), "un rechazo no escribe")
+	}
 }
 
 // TestMembersNeedAUnitWithoutBrowseUnits: sin unidad en el token y sin
