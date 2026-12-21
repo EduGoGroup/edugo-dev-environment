@@ -123,6 +123,15 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 		}
 		return false
 	}
+	inTableAction := func(method, path, perm string) bool {
+		wantShape := routeShape(path)
+		for _, r := range routeTable {
+			if r.Method == method && routeShape(r.Path) == wantShape && r.Permission == perm {
+				return true
+			}
+		}
+		return false
+	}
 
 	contract := next.BuildContract()
 	templatePattern := map[string]string{}
@@ -146,6 +155,10 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 				ID         string `json:"id"`
 				Permission string `json:"permission"`
 				Opens      string `json:"opens"`
+				Request    *struct {
+					Method string `json:"method"`
+					Path   string `json:"path"`
+				} `json:"request"`
 			} `json:"actions_added"`
 			StartPath        string `json:"start_path"`
 			AnswerPath       string `json:"answer_path"`
@@ -213,6 +226,12 @@ func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 		}
 
 		for _, act := range slot.ActionsAdded {
+			if act.Request != nil {
+				reqPath := slot.APIBasePath + routePattern(act.Request.Path)
+				require.Truef(t, inTableAction(act.Request.Method, reqPath, act.Permission),
+					"%s: acción %q pide %s %q con permiso %q fuera de la tabla",
+					screen.ScreenKey, act.ID, act.Request.Method, reqPath, act.Permission)
+			}
 			if act.Opens == "" {
 				continue
 			}
@@ -340,6 +359,7 @@ func TestMenuPerRole(t *testing.T) {
 	requireBranch(schoolAdminMenu[1],
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
 		menuItem{Key: next.ResourceUnitsKey, DisplayName: "Unidades", Icon: "layers"},
+		menuItem{Key: next.ResourcePeriodsKey, DisplayName: "Períodos", Icon: "calendar-range"},
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
 }
 
@@ -472,11 +492,11 @@ var bundleExpectations = map[string]screenExpectation{
 }
 
 // TestBundleCarriesTheLineScreens afirma que los bundles del docente, la
-// estudiante, el representante y el directivo llevan las veintiún pantallas de
-// la línea (incluidas `units-list` y `units-form` de la HU-04.2), y ninguna
-// más, con su slot_data completo y con las acciones resueltas.
+// estudiante, el representante y el directivo llevan las veintitrés pantallas de
+// la línea (incluidas `units-list`, `units-form`, `periods-list` y `period-form`),
+// y ninguna más, con su slot_data completo y con las acciones resueltas.
 func TestBundleCarriesTheLineScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 21, "la línea lleva 21 pantallas")
+	require.Len(t, bundleExpectations, 23, "la línea lleva 23 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
