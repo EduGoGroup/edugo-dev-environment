@@ -372,8 +372,9 @@ var bundleExpectations = map[string]screenExpectation{
 		actionsPrefix: "academic.announcements.",
 	},
 	next.ScreenAnnouncementFormKey: {
-		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "item_path", "always_send", "fields", "actions"},
+		slotKeys: []string{"rendering", "write_mode", "api_prefix", "api_base_path", "item_path", "always_send", "fields", "actions"},
 		slotValues: map[string]string{
+			"write_mode":  `"queue"`,
 			"item_path":   `"/{id}"`,
 			"always_send": `[]`,
 		},
