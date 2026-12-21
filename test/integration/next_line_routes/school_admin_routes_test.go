@@ -65,6 +65,8 @@ func academicConcretePath(t *testing.T, r route) string {
 		strings.HasPrefix(r.Path, subjectOfferingsPath),
 		r.Path == membershipsByRolePath:
 		return subjectConcretePath(t, r)
+	case strings.HasPrefix(r.Path, membershipsPath):
+		return memberConcretePath(r)
 	default:
 		return unitConcretePath(t, r)
 	}
@@ -75,6 +77,9 @@ func academicBody(r route) (any, bool) {
 		return b, true
 	}
 	if b, ok := subjectBody(r); ok {
+		return b, true
+	}
+	if b, ok := memberBody(r); ok {
 		return b, true
 	}
 	return unitBody(r)
@@ -135,7 +140,7 @@ func schoolAdminSession(t *testing.T) session {
 func TestSchoolAdminIdentityRoutes(t *testing.T) {
 	identity := roleflow.Get().Server
 
-	t.Run("exchange resolves to San Ignacio without unit and with twenty-one grants", func(t *testing.T) {
+	t.Run("exchange resolves to San Ignacio without unit and with twenty-two grants", func(t *testing.T) {
 		s := schoolAdminSession(t)
 		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
 		require.ElementsMatch(t, []string{
@@ -160,6 +165,7 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 			next.PermSubjectOfferingsCreate,
 			next.PermSubjectOfferingsUpdate,
 			next.PermMembershipsRead,
+			next.PermMembershipsUpdate,
 		}, s.ActiveContext.Grants.Allow)
 	})
 
