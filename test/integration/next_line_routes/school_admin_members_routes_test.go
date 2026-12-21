@@ -189,18 +189,24 @@ func TestSchoolAdminMembers(t *testing.T) {
 		http.StatusConflict, "MEMBERSHIP_IS_YOURS")
 }
 
-// TestSchoolAdminCannotWithdraw: mover no autoriza a dar de baja (R-182). Con su
-// sesión de verdad, el directivo recibe 403 en las dos puertas de la baja, sobre
-// un alumno y sobre su propia membresía, y nada cambia en la base.
-func TestSchoolAdminCannotWithdraw(t *testing.T) {
+// TestSchoolAdminOnlyMoves: mover no autoriza a dar de baja (R-182), reactivar ni
+// cambiar el rol (R-183). Con su sesión de verdad, el directivo recibe 403 en
+// cada una, sobre un alumno y sobre su propia membresía, y nada cambia en la base.
+func TestSchoolAdminOnlyMoves(t *testing.T) {
 	bearer := schoolAdminSession(t).AccessToken
 	for _, member := range []string{next.MembershipFillerMateoID, next.MembershipSchoolAdminSanIgnacioID} {
 		before := memberInDB(t, member)
 		status, raw := call(t, academic(t), http.MethodPost, membershipsPath+"/"+member+"/expire", bearer, nil)
 		require.Equalf(t, http.StatusForbidden, status, "expire: %s", raw)
-		status, raw = call(t, academic(t), http.MethodPut, membershipsPath+"/"+member, bearer,
-			map[string]any{"is_active": false})
-		require.Equalf(t, http.StatusForbidden, status, "PUT is_active=false: %s", raw)
+		for _, body := range []map[string]any{
+			{"is_active": false},
+			{"is_active": true},
+			{"role_key": "teacher"},
+			{"academic_unit_id": next.UnitFifthAID, "role_key": "teacher"},
+		} {
+			status, raw = call(t, academic(t), http.MethodPut, membershipsPath+"/"+member, bearer, body)
+			require.Equalf(t, http.StatusForbidden, status, "PUT %v: %s", body, raw)
+		}
 		require.Equal(t, before, memberInDB(t, member), "un rechazo no escribe")
 	}
 }
