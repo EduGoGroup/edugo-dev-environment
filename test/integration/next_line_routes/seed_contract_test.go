@@ -267,9 +267,13 @@ func routePattern(path string) string {
 	return placeholder.ReplaceAllString(path, ":$1")
 }
 
-// routeShape borra el nombre de cada marcador, del slot_data ({attempt_id}) o
-// de la tabla (:id): dos rutas casan si solo difieren en cómo llaman al id.
+// routeShape quita la query (p. ej. `?subject_id={subject_id}` en una lista
+// hija) y borra el nombre de cada marcador, del slot_data ({attempt_id}) o de
+// la tabla (:id): dos rutas casan si solo difieren en cómo llaman al id.
 func routeShape(path string) string {
+	if before, _, ok := strings.Cut(path, "?"); ok {
+		path = before
+	}
 	return anyMarker.ReplaceAllString(path, ":")
 }
 
@@ -360,6 +364,7 @@ func TestMenuPerRole(t *testing.T) {
 		next.ResourceAcademicKey, "Académico", "graduation-cap",
 		menuItem{Key: next.ResourceUnitsKey, DisplayName: "Unidades", Icon: "layers"},
 		menuItem{Key: next.ResourcePeriodsKey, DisplayName: "Períodos", Icon: "calendar-range"},
+		menuItem{Key: next.ResourceSubjectsKey, DisplayName: "Materias", Icon: "book"},
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"})
 }
 
@@ -492,11 +497,11 @@ var bundleExpectations = map[string]screenExpectation{
 }
 
 // TestBundleCarriesTheLineScreens afirma que los bundles del docente, la
-// estudiante, el representante y el directivo llevan las veintitrés pantallas de
-// la línea (incluidas `units-list`, `units-form`, `periods-list` y `period-form`),
-// y ninguna más, con su slot_data completo y con las acciones resueltas.
+// estudiante, el representante y el directivo llevan las veintisiete pantallas
+// de la línea (incluidas las cuatro de materias y sesiones de la HU-04.4), y
+// ninguna más, con su slot_data completo y con las acciones resueltas.
 func TestBundleCarriesTheLineScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 23, "la línea lleva 23 pantallas")
+	require.Len(t, bundleExpectations, 27, "la línea lleva 27 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),

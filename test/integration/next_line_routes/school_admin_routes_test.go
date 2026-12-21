@@ -16,18 +16,24 @@ import (
 )
 
 const (
-	schoolStatsPath    = next.SchoolStatsAPIPath
-	unitsPath          = next.UnitsAPIBasePath
-	periodsPath        = next.PeriodsAPIBasePath
-	periodByIDPath     = periodsPath + "/:id"
-	periodActivatePath = periodsPath + "/:id/activate"
+	schoolStatsPath         = next.SchoolStatsAPIPath
+	unitsPath               = next.UnitsAPIBasePath
+	periodsPath             = next.PeriodsAPIBasePath
+	periodByIDPath          = periodsPath + "/:id"
+	periodActivatePath      = periodsPath + "/:id/activate"
+	subjectsPath            = next.SubjectsAPIBasePath
+	subjectByIDPath         = subjectsPath + "/:id"
+	subjectOfferingsPath    = next.SubjectOfferingsAPIBasePath
+	subjectOfferingByIDPath = subjectOfferingsPath + "/:id"
+	membershipsByRolePath   = next.MembershipsByRoleAPIPath
 )
 
 var schoolAdminOnly = []string{next.RoleSchoolAdmin}
 
 // schoolAdminRoutes son las rutas del directivo: indicadores de escuela y
-// lista de unidades (AR-04.1), resolve del panel y las seis rutas de períodos
-// (HU-04.3, incluida DELETE denegada a todos los roles).
+// lista de unidades (AR-04.1), resolve del panel, las seis rutas de períodos
+// (HU-04.3) y las diez de materias, sesiones y docentes (HU-04.4, incluida
+// DELETE de materias denegada a todos los roles).
 var schoolAdminRoutes = []route{
 	{apiAcademic, http.MethodGet, schoolStatsPath, next.PermReportsStatsSchool, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, unitsPath, next.PermContextBrowseUnits, http.StatusOK, schoolAdminOnly},
@@ -38,18 +44,37 @@ var schoolAdminRoutes = []route{
 	{apiAcademic, http.MethodPut, periodByIDPath, next.PermPeriodsUpdate, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, periodActivatePath, next.PermPeriodsActivate, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodDelete, periodByIDPath, "academic.periods.delete", http.StatusOK, nil},
+	{apiAcademic, http.MethodGet, subjectsPath, next.PermSubjectsRead, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodPost, subjectsPath, next.PermSubjectsCreate, http.StatusCreated, schoolAdminOnly},
+	{apiAcademic, http.MethodGet, subjectByIDPath, next.PermSubjectsRead, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodPut, subjectByIDPath, next.PermSubjectsUpdate, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodDelete, subjectByIDPath, "academic.subjects.delete", http.StatusOK, nil},
+	{apiAcademic, http.MethodGet, subjectOfferingsPath, next.PermSubjectOfferingsRead, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodPost, subjectOfferingsPath, next.PermSubjectOfferingsCreate, http.StatusCreated, schoolAdminOnly},
+	{apiAcademic, http.MethodGet, subjectOfferingByIDPath, next.PermSubjectOfferingsRead, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodPut, subjectOfferingByIDPath, next.PermSubjectOfferingsUpdate, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodGet, membershipsByRolePath, next.PermMembershipsRead, http.StatusOK, schoolAdminOnly},
 }
 
 func academicConcretePath(t *testing.T, r route) string {
 	t.Helper()
-	if strings.HasPrefix(r.Path, periodsPath) {
+	switch {
+	case strings.HasPrefix(r.Path, periodsPath):
 		return periodConcretePath(t, r)
+	case strings.HasPrefix(r.Path, subjectsPath),
+		strings.HasPrefix(r.Path, subjectOfferingsPath),
+		r.Path == membershipsByRolePath:
+		return subjectConcretePath(t, r)
+	default:
+		return unitConcretePath(t, r)
 	}
-	return unitConcretePath(t, r)
 }
 
 func academicBody(r route) (any, bool) {
 	if b, ok := periodBody(r); ok {
+		return b, true
+	}
+	if b, ok := subjectBody(r); ok {
 		return b, true
 	}
 	return unitBody(r)
@@ -110,7 +135,7 @@ func schoolAdminSession(t *testing.T) session {
 func TestSchoolAdminIdentityRoutes(t *testing.T) {
 	identity := roleflow.Get().Server
 
-	t.Run("exchange resolves to San Ignacio without unit and with fourteen grants", func(t *testing.T) {
+	t.Run("exchange resolves to San Ignacio without unit and with twenty-one grants", func(t *testing.T) {
 		s := schoolAdminSession(t)
 		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
 		require.ElementsMatch(t, []string{
@@ -128,6 +153,13 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 			next.PermPeriodsCreate,
 			next.PermPeriodsUpdate,
 			next.PermPeriodsActivate,
+			next.PermSubjectsRead,
+			next.PermSubjectsCreate,
+			next.PermSubjectsUpdate,
+			next.PermSubjectOfferingsRead,
+			next.PermSubjectOfferingsCreate,
+			next.PermSubjectOfferingsUpdate,
+			next.PermMembershipsRead,
 		}, s.ActiveContext.Grants.Allow)
 	})
 
@@ -181,7 +213,13 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 		}
 		for _, s := range others {
 			for _, g := range s.ActiveContext.Grants.Allow {
-				require.Falsef(t, strings.HasPrefix(g, "reports.") || strings.HasPrefix(g, "context.") || strings.HasPrefix(g, "academic.units.") || strings.HasPrefix(g, "academic.periods."),
+				require.Falsef(t, strings.HasPrefix(g, "reports.") ||
+					strings.HasPrefix(g, "context.") ||
+					strings.HasPrefix(g, "academic.units.") ||
+					strings.HasPrefix(g, "academic.periods.") ||
+					strings.HasPrefix(g, "academic.subjects.") ||
+					strings.HasPrefix(g, "academic.subject_offerings.") ||
+					strings.HasPrefix(g, "academic.memberships."),
 					"el rol %s no debe recibir %q", s.ActiveContext.RoleName, g)
 			}
 		}
