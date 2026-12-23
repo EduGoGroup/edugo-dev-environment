@@ -355,7 +355,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 		{
 			name:        "Sofia San Ignacio",
 			token:       guardianSession(t).AccessToken,
-			wantSubj:    "Matematicas",
+			wantSubj:    "Matemáticas",
 			wantValue:   6.0,
 			wantLetter:  "B+",
 			wantNotes:   "Progreso constante",
@@ -365,7 +365,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 		{
 			name:        "Carlos San Ignacio",
 			token:       switchCastro(next.StudentCarlosUserID, next.SchoolSanIgnacioID),
-			wantSubj:    "Matematicas",
+			wantSubj:    "Matemáticas",
 			wantValue:   6.5,
 			wantLetter:  "B+",
 			wantNotes:   "Buen rendimiento",
@@ -385,7 +385,7 @@ func TestGuardianSeededGradesAndAttendance(t *testing.T) {
 		{
 			name:        "Diego San Ignacio",
 			token:       switchCastro(next.StudentDiegoUserID, next.SchoolSanIgnacioID),
-			wantSubj:    "Matematicas",
+			wantSubj:    "Matemáticas",
 			wantValue:   5.0,
 			wantLetter:  "C+",
 			wantNotes:   "Debe mejorar",

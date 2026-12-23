@@ -280,7 +280,7 @@ func TestSubjectsAndOfferingsLifecycle(t *testing.T) {
 	admin := schoolAdminSession(t)
 	t.Cleanup(func() { cleanupZZSubjectsAndOfferings(t) })
 
-	// Lista de materias: trae la sembrada Matematicas con fechas en Z.
+	// Lista de materias: trae la sembrada Matemáticas con fechas en Z.
 	status, raw := call(t, academic(t), http.MethodGet, subjectsPath+"?page=1&limit=20", admin.AccessToken, nil)
 	require.Equalf(t, http.StatusOK, status, "GET materias: %s", raw)
 	var subjList struct {
@@ -293,12 +293,12 @@ func TestSubjectsAndOfferingsLifecycle(t *testing.T) {
 	for _, s := range subjList.Subjects {
 		if s.ID == next.SubjectMathID {
 			mathFound = true
-			require.Equal(t, "Matematicas", s.Name)
+			require.Equal(t, "Matemáticas", s.Name)
 			require.Truef(t, strings.HasSuffix(s.CreatedAt, "Z"), "created_at sin Z: %q", s.CreatedAt)
 			require.Truef(t, strings.HasSuffix(s.UpdatedAt, "Z"), "updated_at sin Z: %q", s.UpdatedAt)
 		}
 	}
-	require.True(t, mathFound, "falta la materia sembrada Matematicas en %s", raw)
+	require.True(t, mathFound, "falta la materia sembrada Matemáticas en %s", raw)
 
 	// Crear materia sin unidad (catálogo de escuela) y verificar fila exacta.
 	const createdName = "ZZ Historia"
