@@ -16,18 +16,23 @@ import (
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
 )
 
-// learningLocalPermissions son las claves que una API declara como constante
+// apiLocalPermissions son las claves que una API declara como constante
 // propia y no están en enum.AllPermissions: `.attempt` vive en learning
-// (cmd/builder/routes_attempt.go, permissionAssessmentsStudentAttempt). Cada
-// una lleva su API; darla de alta en el enum de edugo-shared la saca de aquí.
-var learningLocalPermissions = map[string]string{
+// (cmd/builder/routes_attempt.go, permissionAssessmentsStudentAttempt) y los
+// sellos de aprobar los arma academic (usecase school_join_request/approve.go,
+// approvalPermPrefix). Cada una lleva su API; darla de alta en el enum de edugo-shared la saca de aquí.
+var apiLocalPermissions = map[string]string{
 	next.PermAssessmentsStudentAttempt: apiLearning,
 	next.PermMyWardsMaterialsDownload:  apiLearning,
+	next.PermApproveSchoolTeacher:      apiAcademic,
+	next.PermApproveSchoolStudent:      apiAcademic,
+	next.PermApproveUnitTeacher:        apiAcademic,
+	next.PermApproveUnitStudent:        apiAcademic,
 }
 
 // TestPermissionKeysExistEverywhere cruza cada clave de la línea con
 // iam.permissions (lo sembrado) y con enum.AllPermissions (lo que compilan las
-// APIs), salvo las locales de una API (learningLocalPermissions), que la tabla
+// APIs), salvo las locales de una API (apiLocalPermissions), que la tabla
 // de rutas prueba contra esa API. El módulo postgres no importa edugo-shared:
 // por eso vive aquí.
 func TestPermissionKeysExistEverywhere(t *testing.T) {
@@ -40,9 +45,9 @@ func TestPermissionKeysExistEverywhere(t *testing.T) {
 	keys := make([]string, 0, len(contract.Permissions))
 	for _, permission := range contract.Permissions {
 		keys = append(keys, permission.Name)
-		if _, local := learningLocalPermissions[permission.Name]; local {
+		if _, local := apiLocalPermissions[permission.Name]; local {
 			require.Falsef(t, enum.AllPermissions[enum.Permission(permission.Name)],
-				"%s ya está en enum.AllPermissions: sácala de learningLocalPermissions", permission.Name)
+				"%s ya está en enum.AllPermissions: sácala de apiLocalPermissions", permission.Name)
 			continue
 		}
 		require.Truef(t, enum.AllPermissions[enum.Permission(permission.Name)],
@@ -54,9 +59,12 @@ func TestPermissionKeysExistEverywhere(t *testing.T) {
 // routeScopePermissions son los grants que no exige el middleware de la ruta,
 // pero que el handler lee en el token para acotar la respuesta: `GET /assessments`
 // lee `content.assessments.create` (`IsResourceAuthor`) para mostrar solo las
-// evaluaciones propias del docente (HU-02.5, propuesta 2).
+// evaluaciones propias del docente (HU-02.5, propuesta 2); y aprobar lee el sello
+// de unidad además del de escuela, que es el de su fila (AR-05.1).
 var routeScopePermissions = map[string]string{
-	next.PermAssessmentsCreate: assessmentsPath,
+	next.PermAssessmentsCreate:  assessmentsPath,
+	next.PermApproveUnitTeacher: joinRequestApprovePath,
+	next.PermApproveUnitStudent: joinRequestApprovePath,
 }
 
 // menuOnlyPermissions son permisos que abren una entrada de menú y una pantalla
