@@ -21,7 +21,7 @@ import (
 // la HU-02.2, las dos de lectura del resultado de la HU-02.3, las dos de
 // revisión docente de la HU-02.5 y las de acudido de la AR-03.1 y la HU-03.3 (wardRoutes,
 // en guardian_routes_test.go). Permission vacío = la ruta solo exige JWT.
-// Allowed dice qué roles pasan; el resto recibe 403 INSUFFICIENT_PERMISSIONS.
+// Allowed dice qué roles pasan; el resto recibe lo que afirma requireDeniedCell.
 // API dice qué servidor la sirve.
 type route struct {
 	API        string

@@ -33,7 +33,7 @@ const (
 // admissionRoutes son las rutas de las admisiones (AR-05.1): solo el directivo
 // invita, ve las solicitudes y las resuelve. Aprobar pide dos sellos y no lleva
 // permiso en la ruta: cada fila lleva el de escuela de su tipo, y los de unidad
-// van en routeScopePermissions. El directivo sin unidad firma el primero: 200.
+// van en routeScopePermissions. Sin unidad en el token, el directivo recibe 200.
 var admissionRoutes = []route{
 	{apiAcademic, http.MethodPost, invitationsPath, next.PermInvitationsCreate, http.StatusCreated, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, invitationsPath, next.PermInvitationsRead, http.StatusOK, schoolAdminOnly},
