@@ -113,7 +113,7 @@ var routeTable = append(append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, wardRoutes...), append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...)...)
+}, wardRoutes...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)
 
 // server devuelve el servidor que sirve la ruta.
 func (r route) server(t *testing.T) *httptest.Server {
@@ -299,9 +299,9 @@ func TestIdentityRoutes(t *testing.T) {
 }
 
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
-// status de la tabla; denegada = 403 con INSUFFICIENT_PERMISSIONS.
+// status de la tabla; denegada = lo que afirma requireDeniedCell.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 76, "la tabla lleva 76 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 85, "la tabla lleva 85 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
@@ -322,11 +322,7 @@ func TestRouteTable(t *testing.T) {
 					require.Equalf(t, r.OK, status, "%s", raw)
 					return
 				}
-				if s.ActiveContext.AcademicUnitID == "" && requiresUnit(r) {
-					requireNoActiveUnit(t, role+" "+r.Method+" "+r.Path, status, raw)
-					return
-				}
-				requireDenied(t, role+" "+r.Method+" "+r.Path, status, raw)
+				requireDeniedCell(t, r, role, s, status, raw)
 			})
 		}
 	}

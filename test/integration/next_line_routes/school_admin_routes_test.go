@@ -61,6 +61,9 @@ func academicConcretePath(t *testing.T, r route) string {
 	if path, ok := enrollConcretePath(t, r); ok {
 		return path
 	}
+	if path, ok := admissionConcretePath(t, r); ok {
+		return path
+	}
 	switch {
 	case strings.HasPrefix(r.Path, periodsPath):
 		return periodConcretePath(t, r)
@@ -86,6 +89,9 @@ func academicBody(r route) (any, bool) {
 		return b, true
 	}
 	if b, ok := enrollBody(r); ok {
+		return b, true
+	}
+	if b, ok := admissionBody(r); ok {
 		return b, true
 	}
 	return unitBody(r)
@@ -146,7 +152,7 @@ func schoolAdminSession(t *testing.T) session {
 func TestSchoolAdminIdentityRoutes(t *testing.T) {
 	identity := roleflow.Get().Server
 
-	t.Run("exchange resolves to San Ignacio without unit and with twenty-three grants", func(t *testing.T) {
+	t.Run("exchange resolves to San Ignacio without unit and with thirty-two grants", func(t *testing.T) {
 		s := schoolAdminSession(t)
 		require.Equal(t, next.ScreenSchoolAdminDashboardKey, s.ActiveContext.Landing)
 		require.ElementsMatch(t, []string{
@@ -173,6 +179,15 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 			next.PermMembershipsRead,
 			next.PermMembershipsUpdate,
 			next.PermSubjectOfferingsEnroll,
+			next.PermInvitationsCreate,
+			next.PermInvitationsRead,
+			next.PermInvitationsRevoke,
+			next.PermJoinRequestsRead,
+			next.PermJoinRequestsReject,
+			next.PermApproveSchoolTeacher,
+			next.PermApproveSchoolStudent,
+			next.PermApproveUnitTeacher,
+			next.PermApproveUnitStudent,
 		}, s.ActiveContext.Grants.Allow)
 	})
 
@@ -232,7 +247,9 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 					strings.HasPrefix(g, "academic.periods.") ||
 					strings.HasPrefix(g, "academic.subjects.") ||
 					strings.HasPrefix(g, "academic.subject_offerings.") ||
-					strings.HasPrefix(g, "academic.memberships."),
+					strings.HasPrefix(g, "academic.memberships.") ||
+					strings.HasPrefix(g, "academic.invitations.") ||
+					strings.HasPrefix(g, "academic.join_request"),
 					"el rol %s no debe recibir %q", s.ActiveContext.RoleName, g)
 			}
 		}
