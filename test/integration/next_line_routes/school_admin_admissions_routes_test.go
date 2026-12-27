@@ -21,8 +21,9 @@ const (
 	invitationRevokePath   = invitationByIDPath + "/revoke"
 	invitationTypesPath    = "/api/v1/schools/invitation-types"
 	joinRequestsPending    = "/api/v1/schools/join-requests/pending"
-	joinRequestApprovePath = "/api/v1/schools/join-requests/:id/approve"
-	joinRequestRejectPath  = "/api/v1/schools/join-requests/:id/reject"
+	joinRequestByIDPath    = "/api/v1/schools/join-requests/:id"
+	joinRequestApprovePath = joinRequestByIDPath + "/approve"
+	joinRequestRejectPath  = joinRequestByIDPath + "/reject"
 	redeemPath             = "/api/v1/invitations/redeem"
 	myJoinRequestsPath     = "/api/v1/join-requests/mine"
 
@@ -41,6 +42,7 @@ var admissionRoutes = []route{
 	{apiAcademic, http.MethodGet, invitationTypesPath, next.PermInvitationsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, invitationRevokePath, next.PermInvitationsRevoke, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, joinRequestsPending, next.PermJoinRequestsRead, http.StatusOK, schoolAdminOnly},
+	{apiAcademic, http.MethodGet, joinRequestByIDPath, next.PermJoinRequestsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, joinRequestRejectPath, next.PermJoinRequestsReject, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, joinRequestApprovePath, next.PermApproveSchoolTeacher, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, joinRequestApprovePath, next.PermApproveSchoolStudent, http.StatusOK, schoolAdminOnly},
@@ -65,7 +67,7 @@ func admissionConcretePath(t *testing.T, r route) (string, bool) {
 		return r.Path, true
 	case invitationByIDPath, invitationRevokePath:
 		return strings.Replace(r.Path, ":id", createInvitation(t, next.RoleTeacher).ID, 1), true
-	case joinRequestApprovePath, joinRequestRejectPath:
+	case joinRequestByIDPath, joinRequestApprovePath, joinRequestRejectPath:
 		who := teacherApplicant
 		if r.Permission == next.PermApproveSchoolStudent {
 			who = studentApplicant
@@ -159,7 +161,7 @@ func listJoinRequests(t *testing.T, bearer, path string) []joinRequestView {
 }
 
 // createJoinRequest canjea una invitación nueva con la cuenta sin escuela y
-// devuelve el id de su solicitud, que hoy solo sale en `/join-requests/mine`.
+// devuelve el id de su solicitud, leído de `/join-requests/mine`.
 // Limpia antes y después lo del solicitante: dos pendientes en la misma unidad
 // son un 409, y una aprobada puede dejar membresía y rol.
 func createJoinRequest(t *testing.T, who applicant) string {
@@ -231,9 +233,9 @@ func activeMemberships(t *testing.T, who applicant) int {
 }
 
 // TestAdmissionJourney recorre invitar, canjear, aprobar y entrar con las cuentas
-// sin escuela. El directivo elige 5to A y firma los dos sellos de una vez. Del
-// rol afirma una fila activa, sin mirar si es global o de escuela: eso lo cambia
-// la AR-05.2.
+// sin escuela. El directivo elige 5to A y firma los dos sellos de una vez.
+// El recorrido sin unidad, y que el rol es de la escuela, en
+// TestJoinRequestWithoutUnit (HU-05.3).
 func TestAdmissionJourney(t *testing.T) {
 	for _, who := range []applicant{teacherApplicant, studentApplicant} {
 		t.Run(who.role, func(t *testing.T) {

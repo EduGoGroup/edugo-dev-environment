@@ -375,7 +375,8 @@ func TestMenuPerRole(t *testing.T) {
 		menuItem{Key: next.ResourceSubjectsKey, DisplayName: "Materias", Icon: "book"},
 		menuItem{Key: next.ResourceMembershipsKey, DisplayName: "Miembros", Icon: "user-plus"},
 		menuItem{Key: next.ResourceAnnouncementsKey, DisplayName: "Anuncios", Icon: "bullhorn"},
-		menuItem{Key: next.ResourceInvitationsKey, DisplayName: "Invitaciones", Icon: "ticket"})
+		menuItem{Key: next.ResourceInvitationsKey, DisplayName: "Invitaciones", Icon: "ticket"},
+		menuItem{Key: next.ResourceJoinRequestsKey, DisplayName: "Solicitudes", Icon: "user-plus"})
 }
 
 // bundleScreen es lo que la suite lee de una pantalla del bundle.
@@ -507,11 +508,10 @@ var bundleExpectations = map[string]screenExpectation{
 }
 
 // TestBundleCarriesTheLineScreens afirma que los bundles del docente, la
-// estudiante, el representante y el directivo llevan las treinta y tres pantallas
-// de la línea (con las cuatro de la HU-04.4, las dos de miembros de la HU-04.5,
-// las dos de la HU-04.6 y las dos de la HU-05.1), y ninguna más, con su slot_data completo y con las acciones resueltas.
+// estudiante, el representante y el directivo llevan las treinta y cinco pantallas
+// de la línea y ninguna más, con su slot_data completo y con las acciones resueltas.
 func TestBundleCarriesTheLineScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 33, "la línea lleva 33 pantallas")
+	require.Len(t, bundleExpectations, 35, "la línea lleva 35 pantallas")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
