@@ -49,7 +49,7 @@ github.com/EduGoGroup/edugo-infrastructure/postgres v0.65.0
 | `--seed-up-to-layer` | string | `""` (todas) | Aplica capas del sistema hasta la capa indicada. Ejemplo: `--seed-up-to-layer=legacy`. |
 | `--seed-demo` | bool | `true` | Aplica seeds de desarrollo (`demo.ApplyDemo`). Si `APPLY_MOCK_DATA=false` en ENV y el flag no se pasa explícito, toma el valor de la variable de entorno. |
 
-| `--playground-v2` | string | `""` (siembra `base`) | Recrea la BD (force) y aplica un fixture autónomo: `base`, `mp10_material`, `f6_representante` o `all` (los tres). Un escenario on-top por aquí falla listando sus usuarios. |
+| `--playground-v2` | string | `""` (siembra `base`) | Recrea la BD (force) y aplica un fixture autónomo: hoy, solo `base` (`all` da lo mismo). Un escenario on-top por aquí falla listando sus usuarios. |
 | `--on-top` | string | `""` | Aplica un escenario on-top **sin force** sobre una BD ya migrada a la `SchemaVersion` actual. Excluyente con los otros dos flags y con `FORCE_MIGRATION=true`. Ver «Escenarios on-top». |
 | `--seed-line` | string | `""` (la de hoy) | Línea de seed. Vacío o `current` = `system` + `playground_v2` (lo de siempre). `next` = la línea nueva (`seeds/next`: su contrato y su mundo, sin `system` ni `playground_v2`); **recrea** la base a la que apunte. Excluyente con `--playground-v2`, `--on-top` y `--seed-up-to-layer`. Ver «La línea nueva de seed». |
 
@@ -80,7 +80,7 @@ FORCE_MIGRATION=true docker compose up
 
 ## Escenarios on-top (plan 053 T5.2)
 
-Los seis escenarios con usuarios (`onboarding`, `n1_inscripcion`, `n17_secciones`, `n4_evaluacion`,
+Los cinco escenarios con usuarios (`onboarding`, `n1_inscripcion`, `n17_secciones`,
 `multi_unidad`, `n0n1_escuelas`) ya no crean usuarios: sus usuarios los da de alta la API de identidad,
 con el UUID que asigna identity-core, y el escenario se siembra encima de `base`. Solo hay targets
 locales; contra Neon lo decide el dueño.
