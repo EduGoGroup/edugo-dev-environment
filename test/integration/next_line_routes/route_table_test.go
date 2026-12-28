@@ -31,8 +31,8 @@ const (
 
 	announcementsPath   = "/api/v1/announcements"
 	myMaterialsPath     = "/api/v1/me/materials"
-	materialPath        = "/api/v1/materials/:id"
-	materialDownloadURL = "/api/v1/materials/:id/files/:file_id/download-url"
+	materialPath        = "/api/v1/me/materials/:id"
+	materialDownloadURL = "/api/v1/me/materials/:id/files/:file_id/download-url"
 
 	// La toma (HU-02.2): la lista, empezar (sobre E-1, sin máximo), guardar una
 	// respuesta y entregar (sobre un intento que abre la propia prueba).
@@ -85,11 +85,12 @@ var routeTable = append(append([]route{
 	{apiPlatform, http.MethodPost, announcementsPath, next.PermAnnouncementsCreate, http.StatusCreated, announcementWriters},
 	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, announcementWriters},
 	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, announcementWriters},
-	// Las del estudiante (HU-02.1). download-url da 200 porque learning firma
+	// Las del estudiante (HU-02.1), con ruta y permiso propios desde la AR-06.3:
+	// las de `/materials` son del docente. download-url da 200 porque learning firma
 	// con el almacenamiento de la suite (storageEndpoint), sin red.
-	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
-	{apiLearning, http.MethodGet, materialPath, next.PermMaterialsRead, http.StatusOK, studentOnly},
-	{apiLearning, http.MethodGet, materialDownloadURL, next.PermMaterialsDownload, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsStudentRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, materialPath, next.PermMaterialsStudentRead, http.StatusOK, studentOnly},
+	{apiLearning, http.MethodGet, materialDownloadURL, next.PermMaterialsStudentDownload, http.StatusOK, studentOnly},
 	// Las de la toma (HU-02.2). `start` crea (o reanuda) un intento: 201.
 	{apiLearning, http.MethodGet, assignedAssessmentsPath, next.PermAssessmentsStudentRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodPost, assessmentStartPath, next.PermAssessmentsStudentAttempt, http.StatusCreated, studentOnly},
@@ -105,4 +106,4 @@ var routeTable = append(append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, wardRoutes...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)
+}, append(teachingRoutes, wardRoutes...)...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)

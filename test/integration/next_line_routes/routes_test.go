@@ -161,7 +161,7 @@ func TestIdentityRoutes(t *testing.T) {
 		// HU-02.1: los dos grants de sus materiales y su lista como landing (la
 		// del rol), no el `dashboard-home` por defecto de identity. HU-02.2: los
 		// dos de sus evaluaciones, explícitos.
-		require.ElementsMatch(t, []string{next.PermMaterialsRead, next.PermMaterialsDownload,
+		require.ElementsMatch(t, []string{next.PermMaterialsStudentRead, next.PermMaterialsStudentDownload,
 			next.PermAssessmentsStudentRead, next.PermAssessmentsStudentAttempt},
 			s.ActiveContext.Grants.Allow)
 		require.Equal(t, next.ScreenMyMaterialsListKey, s.ActiveContext.Landing)
@@ -180,6 +180,7 @@ func TestIdentityRoutes(t *testing.T) {
 		[]string{
 			next.PermAnnouncementsRead, next.PermAnnouncementsCreate, next.PermAnnouncementsUpdate, next.PermAnnouncementsDelete,
 			next.PermAssessmentsRead, next.PermAssessmentsReview, next.PermAssessmentsCreate,
+			next.PermMyTeachingReadOwn,
 		},
 		sessions[next.RoleTeacher].ActiveContext.Grants.Allow)
 
@@ -202,7 +203,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = lo que afirma requireDeniedCell.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 86, "la tabla lleva 86 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 88, "la tabla lleva 88 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
