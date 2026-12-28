@@ -194,7 +194,7 @@ func (r route) body() any {
 	case r.Path == attemptReviewAnswerPath:
 		return map[string]any{"points_awarded": 1.0, "feedback": "next_line_routes"}
 	case r.Path == attemptReviewFinalizePath:
-		return map[string]any{"teacher_feedback": "next_line_routes"}
+		return map[string]any{"teacher_feedback": "next_line_routes", "confirm_pending": true}
 	case r.Path == assessmentStartPath, r.Path == attemptSubmitPath:
 		return nil
 	case r.Method == http.MethodPost && r.Path == announcementsPath:
