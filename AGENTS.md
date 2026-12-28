@@ -32,7 +32,7 @@ make help     # lista de comandos
 
 Detalle de comandos y flujo en `README.md`.
 
-**Escenarios on-top (plan 053 T5.2):** los seis escenarios con usuarios no van por `--playground-v2`.
+**Escenarios on-top (plan 053 T5.2):** los cinco escenarios con usuarios no van por `--playground-v2`.
 Flujo local en cinco pasos: `make docker-recreate`, arrancar `edugo-api-identity` con
 `AUTH_IDENTITY_SYNC_ENABLED=true`, `make docker-provision-users P=<escenario>` (alta por API;
 `cmd/provision_users`), `make docker-on-top P=<escenario>` (`migrator --on-top`, sin force) y dejar que

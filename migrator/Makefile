@@ -165,7 +165,7 @@ docker-seed-layer: build ## Aplicar seeds hasta una capa específica en docker l
 
 # ── Playgrounds v2 (sobre sistema completo L0..L4) ───────────────────
 
-docker-playground-v2: build ## Recrear BD docker con un fixture autónomo. P=all (default: base+mp10_material+f6_representante) | P=<name>. Los on-top: docker-provision-users + docker-on-top
+docker-playground-v2: build ## Recrear BD docker con un fixture autónomo. Solo queda base (P=all o P=base). Los on-top: docker-provision-users + docker-on-top
 	@PLAY="$${P:-all}"; \
 	printf "$(BLUE)Levantando bases de datos y esperando healthchecks...$(NC)\n"; \
 	docker compose -f docker-compose.local.yml up -d --wait; \
@@ -177,14 +177,14 @@ docker-playground-v2-list: build ## Listar playgrounds v2 disponibles (dinámico
 	@printf "$(BLUE)Playgrounds v2 disponibles:$(NC)\n"
 	@./$(BIN_DIR)/$(BINARY) --playground-v2=__list__ 2>&1 | grep -oE 'disponibles: \[[^]]+\]' | head -1 | tr -d '[]' | sed 's/disponibles: //' | tr ' ' '\n' | sed 's/^/  /'
 	@printf "$(BLUE)Uso:$(NC)\n"
-	@printf "  make docker-playground-v2 P=all       (autónomos: base, mp10_material, f6_representante)\n"
+	@printf "  make docker-playground-v2 P=all       (autónomos: hoy, solo base)\n"
 	@printf "  make docker-playground-v2 P=<name>    (un autónomo)\n"
 	@printf "  make docker-playground-v2             (default: all)\n"
 	@printf "$(BLUE)Escenarios on-top (encima de base, sin force; no van por docker-playground-v2):$(NC)\n"
 	@printf "  make docker-provision-users P=<name>  (alta de sus usuarios por la API de identidad)\n"
 	@printf "  make docker-on-top P=<name>           (siembra el escenario)\n"
 
-cloud-playground-v2: build ## Aplicar un fixture autónomo en cloud. P=all (default: base+mp10_material+f6_representante) | P=<name>. Un on-top aquí falla listando usuarios
+cloud-playground-v2: build ## Aplicar un fixture autónomo en cloud. Solo queda base (P=all o P=base). Un on-top aquí falla listando usuarios
 	@PLAY="$${P:-all}"; \
 	set -a && . ./.env.cloud && set +a && ./$(BIN_DIR)/$(BINARY) --playground-v2=$$PLAY
 
