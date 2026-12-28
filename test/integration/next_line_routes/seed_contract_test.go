@@ -349,7 +349,7 @@ func TestMenuPerRole(t *testing.T) {
 	require.Len(t, studentMenu, 1)
 	requireBranch(studentMenu[0],
 		next.ResourceContentKey, "Contenido", "book-open",
-		menuItem{Key: next.ResourceMaterialsKey, DisplayName: "Materiales", Icon: "book"},
+		menuItem{Key: next.ResourceMaterialsStudentKey, DisplayName: "Materiales", Icon: "book"},
 		menuItem{Key: next.ResourceAssessmentsStudentKey, DisplayName: "Mis evaluaciones", Icon: "clipboard"})
 
 	guardianMenu := menuOf(guardianSession(t).AccessToken)
@@ -434,8 +434,8 @@ var bundleExpectations = map[string]screenExpectation{
 			"item_path":  `"/{id}"`,
 			"title_key":  `"title"`,
 		},
-		apiBasePath:   next.MaterialsAPIBasePath,
-		actionsPrefix: next.PermMaterialsDownload,
+		apiBasePath:   next.MyMaterialsAPIBasePath,
+		actionsPrefix: next.PermMaterialsStudentDownload,
 	},
 	next.ScreenAssignedAssessmentsListKey: {
 		slotKeys: []string{"rendering", "api_prefix", "api_base_path", "pagination", "items_key", "total_key", "row_id_key", "columns"},
