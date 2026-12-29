@@ -51,6 +51,10 @@ func (s *PostgresIntegrationSuite) SetupSuite() {
 		ContainerRequest: req,
 		Started:          true,
 	})
+	if err != nil {
+		// GenericContainer can return a created container together with the error: remove it here, not via Ryuk.
+		_ = testcontainers.TerminateContainer(container)
+	}
 	s.Require().NoError(err, "Failed to start PostgreSQL container")
 	s.container = container
 

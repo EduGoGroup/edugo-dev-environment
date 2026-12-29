@@ -139,6 +139,8 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB
 		),
 	)
 	if err != nil {
+		// Run can return a created container together with the error: remove it here, not via Ryuk.
+		_ = testcontainers.TerminateContainer(container)
 		return nil, nil, nil, fmt.Errorf("start postgres container: %w", err)
 	}
 	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
