@@ -39,6 +39,8 @@ func (s *PostgresIntegrationSuite) SetupSuite() {
 			"POSTGRES_PASSWORD": "testpass",
 			"POSTGRES_DB":       "testdb",
 		},
+		Cmd:   []string{"-c", "max_wal_size=128MB"},
+		Tmpfs: map[string]string{"/var/lib/postgresql/data": "rw,size=1g"},
 		// El entrypoint de postgres arranca, inicializa y reinicia: el puerto
 		// escucha antes de que acepte conexiones (57P03). Se espera el segundo
 		// "ready", como hacen los tests de integración de infra.
