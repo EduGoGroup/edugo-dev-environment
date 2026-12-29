@@ -190,6 +190,8 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB
 		tcpostgres.WithDatabase(testDBName),
 		tcpostgres.WithUsername(testDBUser),
 		tcpostgres.WithPassword(testDBPassword),
+		testcontainers.WithTmpfs(map[string]string{"/var/lib/postgresql/data": "rw,size=1g"}),
+		testcontainers.WithCmdArgs("-c", "max_wal_size=128MB"),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
@@ -197,6 +199,8 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB
 		),
 	)
 	if err != nil {
+		// Run can return a created container together with the error: remove it here, not via Ryuk.
+		_ = testcontainers.TerminateContainer(container)
 		return nil, nil, nil, fmt.Errorf("start postgres container: %w", err)
 	}
 	dsn, err := container.ConnectionString(ctx, "sslmode=disable")

@@ -70,9 +70,13 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
 	if os.Getenv("ENABLE_INTEGRATION_TESTS") != "true" {
 		fmt.Fprintln(os.Stderr, "guardian_ward_grades_flow: ENABLE_INTEGRATION_TESTS!=true — skipping")
-		os.Exit(0)
+		return 0
 	}
 
 	ctx := context.Background()
@@ -80,7 +84,8 @@ func TestMain(m *testing.M) {
 	// 1. Postgres efímero.
 	container, gdb, sqlDB, err := startPostgres(ctx)
 	if err != nil {
-		log.Fatalf("guardian_ward_grades_flow: postgres: %v", err)
+		log.Printf("guardian_ward_grades_flow: postgres: %v", err)
+		return 1
 	}
 	defer func() {
 		_ = sqlDB.Close()
@@ -98,14 +103,16 @@ func TestMain(m *testing.M) {
 		PlaygroundV2: "base",
 		DBUser:       testDBUser,
 	}); err != nil {
-		log.Fatalf("guardian_ward_grades_flow: migrate: %v", err)
+		log.Printf("guardian_ward_grades_flow: migrate: %v", err)
+		return 1
 	}
 
 	// 2.1 base.Apply usa upsert idempotente y NO trunca tablas, así que las filas
 	//     L0 de system sobreviven. Re-aplicar system (idempotente vía OnConflict
 	//     DoNothing por id) blinda el catálogo, igual que roleflow/superadmin_flow.
 	if err := system.ApplySystem(sqlDB, ""); err != nil {
-		log.Fatalf("guardian_ward_grades_flow: re-apply system: %v", err)
+		log.Printf("guardian_ward_grades_flow: re-apply system: %v", err)
+		return 1
 	}
 
 	// 3. Levantar identity + academic sobre la MISMA gorm.DB y el MISMO JWT.
@@ -115,7 +122,7 @@ func TestMain(m *testing.M) {
 	academicServer = startAcademicServer(testDB)
 	defer academicServer.Close()
 
-	os.Exit(m.Run())
+	return m.Run()
 }
 
 func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB, *sql.DB, error) {
@@ -124,6 +131,8 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB
 		tcpostgres.WithDatabase(testDBName),
 		tcpostgres.WithUsername(testDBUser),
 		tcpostgres.WithPassword(testDBPassword),
+		testcontainers.WithTmpfs(map[string]string{"/var/lib/postgresql/data": "rw,size=1g"}),
+		testcontainers.WithCmdArgs("-c", "max_wal_size=128MB"),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
@@ -131,6 +140,8 @@ func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB
 		),
 	)
 	if err != nil {
+		// Run can return a created container together with the error: remove it here, not via Ryuk.
+		_ = testcontainers.TerminateContainer(container)
 		return nil, nil, nil, fmt.Errorf("start postgres container: %w", err)
 	}
 	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
