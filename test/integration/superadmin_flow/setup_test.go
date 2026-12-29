@@ -87,9 +87,13 @@ var (
 )
 
 func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
 	if os.Getenv("ENABLE_INTEGRATION_TESTS") != "true" {
 		fmt.Fprintln(os.Stderr, "superadmin_flow: ENABLE_INTEGRATION_TESTS!=true — skipping")
-		os.Exit(0)
+		return 0
 	}
 
 	ctx := context.Background()
@@ -97,7 +101,8 @@ func TestMain(m *testing.M) {
 	// 1. Postgres efímero.
 	container, gdb, sqlDB, err := startPostgres(ctx)
 	if err != nil {
-		log.Fatalf("superadmin_flow: postgres: %v", err)
+		log.Printf("superadmin_flow: postgres: %v", err)
+		return 1
 	}
 	defer func() {
 		_ = sqlDB.Close()
@@ -114,30 +119,35 @@ func TestMain(m *testing.M) {
 		PlaygroundV2: "base",
 		DBUser:       testDBUser,
 	}); err != nil {
-		log.Fatalf("superadmin_flow: migrate: %v", err)
+		log.Printf("superadmin_flow: migrate: %v", err)
+		return 1
 	}
 
 	// 2.1 base.Apply sembra con upsert idempotente y NO trunca tablas, así
 	// que las filas L0 de system sobreviven. Re-aplicamos system de todas
 	// formas — es idempotente vía OnConflict DoNothing por id.
 	if err := system.ApplySystem(sqlDB, ""); err != nil {
-		log.Fatalf("superadmin_flow: re-apply system: %v", err)
+		log.Printf("superadmin_flow: re-apply system: %v", err)
+		return 1
 	}
 
 	// 3. Aplicar scenario super_admin_global_flow (crea el global user
 	//    sin membership + escuela baseline).
 	reg := framework.NewRegistry()
 	if err := scenarios.RegisterAll(reg); err != nil {
-		log.Fatalf("superadmin_flow: register scenarios: %v", err)
+		log.Printf("superadmin_flow: register scenarios: %v", err)
+		return 1
 	}
 	composer := framework.NewComposer(reg, framework.NewNopLogger())
 	applyCtx, err := composer.Apply(testDB, "super_admin_global_flow")
 	if err != nil {
-		log.Fatalf("superadmin_flow: apply scenario: %v", err)
+		log.Printf("superadmin_flow: apply scenario: %v", err)
+		return 1
 	}
 	globalUserEmail = applyCtx.Constants["E2EFixtureGlobalUserEmail"]
 	if globalUserEmail == "" {
-		log.Fatalf("superadmin_flow: missing exported constant email=%q", globalUserEmail)
+		log.Printf("superadmin_flow: missing exported constant email=%q", globalUserEmail)
+		return 1
 	}
 
 	// 4. Levantar los 3 AppServer en httptest.Server distintos,
@@ -151,7 +161,7 @@ func TestMain(m *testing.M) {
 	platformServer = startPlatformServer(testDB)
 	defer platformServer.Close()
 
-	os.Exit(m.Run())
+	return m.Run()
 }
 
 func startPostgres(ctx context.Context) (*tcpostgres.PostgresContainer, *gorm.DB, *sql.DB, error) {
