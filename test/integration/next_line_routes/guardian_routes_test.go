@@ -27,17 +27,17 @@ const (
 )
 
 // wardRoutes son las rutas de acudido (academic + learning) y sus resolve en
-// platform: abiertas para guardian (200) y 403 para teacher y student; los
-// resolve responden 200 a los tres roles.
+// platform: abiertas para guardian (200) y 403 para los demás roles; un resolve
+// de una pantalla ajena responde 404 (AR-06.22).
 var wardRoutes = []route{
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardGradesListKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAttendanceListKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentsListKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialsListKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementDetailKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenGuardianDashboardKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialDetailKey, "", http.StatusOK, everyRole},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentResultKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardGradesListKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAttendanceListKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentsListKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialsListKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenAnnouncementDetailKey, "", http.StatusOK, announcementReaders},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenGuardianDashboardKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardMaterialDetailKey, "", http.StatusOK, []string{next.RoleGuardian}},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenWardAssessmentResultKey, "", http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardGradesPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardAssessmentsPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},

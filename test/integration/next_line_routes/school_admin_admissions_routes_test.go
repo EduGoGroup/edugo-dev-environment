@@ -97,13 +97,16 @@ func invitationRequest(invitationType string) map[string]any {
 
 // requireDeniedCell afirma una celda denegada de la tabla: sin unidad donde la
 // ruta la exige (428), al aprobar (403 APPROVAL_FORBIDDEN, que lo decide el caso
-// de uso) y en el resto (403 INSUFFICIENT_PERMISSIONS).
+// de uso), al pedir por clave una pantalla ajena (404, como si no existiera) y en
+// el resto (403 INSUFFICIENT_PERMISSIONS).
 func requireDeniedCell(t *testing.T, r route, role string, s session, status int, raw []byte) {
 	t.Helper()
 	label := role + " " + r.Method + " " + r.Path
 	switch {
 	case s.ActiveContext.AcademicUnitID == "" && requiresUnit(r):
 		requireNoActiveUnit(t, label, status, raw)
+	case strings.HasPrefix(r.Path, resolveKeyPath):
+		requireScreenNotFound(t, label, s, status, raw)
 	case r.Path == joinRequestApprovePath:
 		requireAdmissionRefused(t, status, raw, http.StatusForbidden, "APPROVAL_FORBIDDEN")
 	default:
