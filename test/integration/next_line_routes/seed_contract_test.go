@@ -4,8 +4,10 @@ package next_line_routes_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -508,30 +510,24 @@ var bundleExpectations = map[string]screenExpectation{
 }
 
 // TestBundleCarriesTheLineScreens afirma que los bundles del docente, la
-// estudiante, el representante y el directivo llevan las treinta y cinco pantallas
-// de la línea y ninguna más, con su slot_data completo y con las acciones resueltas.
+// estudiante, el representante y el directivo llevan las pantallas de su rol
+// (roleScreens, calculadas de la semilla) y ninguna más, con su slot_data
+// completo y con las acciones resueltas; y que entre los cuatro están todas las
+// de la línea.
 func TestBundleCarriesTheLineScreens(t *testing.T) {
-	require.Len(t, bundleExpectations, 35, "la línea lleva 35 pantallas")
-	sessions := map[string]session{
-		next.RoleTeacher:     teacherSession(t),
-		next.RoleStudent:     exchange(t, next.StudentEmail),
-		next.RoleGuardian:    guardianSession(t),
-		next.RoleSchoolAdmin: schoolAdminSession(t),
-	}
-	for role, s := range sessions {
+	require.Len(t, bundleExpectations, len(next.BuildContract().Screens), "cada pantalla de la línea lleva su expectativa")
+	served := map[string]bool{}
+	for role, s := range roleSessions(t) {
 		t.Run(role, func(t *testing.T) {
-			status, raw := call(t, platform(t), http.MethodGet, "/api/v1/sync/bundle", s.AccessToken, nil)
-			require.Equalf(t, http.StatusOK, status, "%s", raw)
+			bundle := fetchBundle(t, s)
+			own := roleScreens(t, role)
+			require.ElementsMatch(t, own, slices.Collect(maps.Keys(bundle.Screens)), "el bundle lleva las pantallas de su rol y ninguna más")
 
-			var bundle struct {
-				Screens map[string]bundleScreen `json:"screens"`
-			}
-			require.NoError(t, json.Unmarshal(raw, &bundle))
-			require.Len(t, bundle.Screens, len(bundleExpectations), "el bundle lleva las pantallas de la línea y ninguna más")
-
-			for key, want := range bundleExpectations {
-				screen, ok := bundle.Screens[key]
-				require.Truef(t, ok, "el bundle no trae %s", key)
+			for _, key := range own {
+				served[key] = true
+				want, ok := bundleExpectations[key]
+				require.Truef(t, ok, "%s no tiene expectativa", key)
+				screen := bundle.Screens[key]
 				for _, slotKey := range want.slotKeys {
 					require.Containsf(t, screen.SlotData, slotKey, "%s: falta slot_data.%s", key, slotKey)
 				}
@@ -556,4 +552,5 @@ func TestBundleCarriesTheLineScreens(t *testing.T) {
 			}
 		})
 	}
+	require.Len(t, served, len(bundleExpectations), "toda pantalla de la línea le toca a algún rol")
 }

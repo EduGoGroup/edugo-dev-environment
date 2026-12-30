@@ -37,7 +37,7 @@ var schoolAdminOnly = []string{next.RoleSchoolAdmin}
 var schoolAdminRoutes = []route{
 	{apiAcademic, http.MethodGet, schoolStatsPath, next.PermReportsStatsSchool, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, unitsPath, next.PermContextBrowseUnits, http.StatusOK, schoolAdminOnly},
-	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenSchoolAdminDashboardKey, "", http.StatusOK, everyRole},
+	{apiPlatform, http.MethodGet, "/api/v1/screen-config/resolve/key/" + next.ScreenSchoolAdminDashboardKey, "", http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, periodsPath, next.PermPeriodsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodGet, periodByIDPath, next.PermPeriodsRead, http.StatusOK, schoolAdminOnly},
 	{apiAcademic, http.MethodPost, periodsPath, next.PermPeriodsCreate, http.StatusCreated, schoolAdminOnly},
