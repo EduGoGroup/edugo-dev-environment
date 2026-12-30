@@ -210,7 +210,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = lo que afirma requireDeniedCell.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 98, "la tabla lleva 98 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 99, "la tabla lleva 99 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),

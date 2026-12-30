@@ -27,6 +27,7 @@ const (
 )
 
 var teacherAssessmentEditRoutes = []route{
+	{apiLearning, http.MethodPost, assessmentsPath, next.PermAssessmentsCreate, http.StatusCreated, teacherOnly},
 	{apiLearning, http.MethodPut, assessmentPath, next.PermAssessmentsUpdate, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodDelete, assessmentPath, next.PermAssessmentsDelete, http.StatusNoContent, teacherOnly},
 	{apiLearning, http.MethodPost, assessmentArchivePath, next.PermAssessmentsUpdate, http.StatusOK, teacherOnly},
@@ -40,6 +41,10 @@ var teacherAssessmentEditRoutes = []route{
 }
 
 var newQuestion = map[string]any{"question_text": "¿Cuánto es 2 + 2?", "question_type": "short_answer", "correct_answer": "4", "points": 1}
+
+var newAssessment = map[string]any{"title": "next_line_routes nueva", "subject_id": next.SubjectMathID}
+
+func createsAssessment(r route) bool { return r.Path == assessmentsPath && r.Method == http.MethodPost }
 
 // ownAssessment crea, con la sesión real de la docente, una evaluación con una pregunta. Se
 // borra al acabar: otras pruebas cuentan las sembradas.
@@ -73,6 +78,12 @@ func learningJSON(t *testing.T, method, path, bearer string, body any, want int)
 // que se hace en la base. Con la ruta de otra ficha, false.
 func assessmentEditPath(t *testing.T, r route, teacherBearer string) (string, bool) {
 	t.Helper()
+	if createsAssessment(r) { // la que nace se borra: otras pruebas cuentan las sembradas
+		t.Cleanup(func() {
+			require.NoError(t, roleflow.Get().DB.Exec(`DELETE FROM assessment.assessment WHERE title = ?`, newAssessment["title"]).Error)
+		})
+		return r.Path, true
+	}
 	switch r.Path {
 	case assessmentPath, assessmentQuestionsPath, assessmentQuestionPath, assessmentReorderPath, questionPrepFeedbackPath,
 		assessmentArchivePath, assessmentPublishCatalogPath, assessmentUnpublishCatalogPath:
@@ -92,6 +103,9 @@ func assessmentEditPath(t *testing.T, r route, teacherBearer string) (string, bo
 var reorderedQuestionID string
 
 func assessmentEditBody(r route) (any, bool) {
+	if createsAssessment(r) {
+		return newAssessment, true
+	}
 	switch r.Path {
 	case assessmentQuestionsPath:
 		return newQuestion, true
