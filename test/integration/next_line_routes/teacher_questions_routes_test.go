@@ -51,11 +51,13 @@ func TestTeacherWritesHerQuestions(t *testing.T) {
 		map[string]any{"options": []any{markedOption("cuatro", true), markedOption(" ", false)}}, http.StatusBadRequest)
 	require.Equal(t, []any{map[string]any{"field": "options[1].option_text", "rule": "required"}}, broken["fields"])
 
+	before := learningJSON(t, http.MethodGet, path, bearer, nil, http.StatusOK)
+	require.EqualValues(t, 6, before["total"], "la de ownAssessment y las cinco")
 	student := exchange(t, next.StudentEmail).AccessToken
 	learningJSON(t, http.MethodPost, path, student, newQuestion, http.StatusForbidden)
 	learningJSON(t, http.MethodPut, choicePath, student, map[string]any{"question_text": "Otra"}, http.StatusForbidden)
 	learningJSON(t, http.MethodDelete, choicePath, student, nil, http.StatusForbidden)
-	require.EqualValues(t, 6, learningJSON(t, http.MethodGet, path, bearer, nil, http.StatusOK)["total"], "la de ownAssessment y las cinco")
+	require.Equal(t, before, learningJSON(t, http.MethodGet, path, bearer, nil, http.StatusOK), "el alumno cambió algo")
 
 	learningJSON(t, http.MethodDelete, choicePath, bearer, nil, http.StatusNoContent)
 	require.EqualValues(t, 5, learningJSON(t, http.MethodGet, path, bearer, nil, http.StatusOK)["total"])
