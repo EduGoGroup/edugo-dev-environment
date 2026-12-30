@@ -113,6 +113,8 @@ func learning(t *testing.T) *httptest.Server {
 			Environment: "development",
 			Server:      learningConfig.ServerConfig{Port: 0, Host: "127.0.0.1"},
 			Auth:        learningConfig.AuthConfig{JWT: learningConfig.JWTConfig{Issuer: jwtIssuer}},
+			// La nota de la escuela que no tiene la suya. No es la de ninguna sembrada.
+			Assessment: learningConfig.AssessmentConfig{DefaultPassThreshold: 55},
 			Storage: learningConfig.StorageConfig{S3: learningConfig.S3Config{
 				Region: storageRegion, Bucket: storageBucket, Endpoint: storageEndpoint,
 				ForcePathStyle: true, PresignExpiry: 15 * time.Minute,
