@@ -30,7 +30,7 @@ require (
 	github.com/EduGoGroup/edugo-shared/config v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/export v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/messaging/events v0.900.4 // indirect
-	github.com/EduGoGroup/edugo-shared/messaging/rabbit v0.900.2 // indirect
+	github.com/EduGoGroup/edugo-shared/messaging/rabbit v0.900.3 // indirect
 	github.com/EduGoGroup/edugo-shared/metrics v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/middleware/gin v0.900.4 // indirect
 	github.com/EduGoGroup/edugo-shared/repository v0.900.2 // indirect
