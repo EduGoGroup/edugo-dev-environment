@@ -18,7 +18,7 @@ import (
 type route struct {
 	API        string
 	Method     string
-	Path       string // con :id donde va el anuncio, el material, la evaluación o el intento; :file_id y :question_index donde van el archivo y la pregunta
+	Path       string // con :id donde va el anuncio, el libro, el material, la evaluación o el intento; :file_id y :question_index donde van el archivo y la pregunta
 	Permission string
 	OK         int
 	Allowed    []string
