@@ -74,8 +74,7 @@ func learningJSON(t *testing.T, method, path, bearer string, body any, want int)
 }
 
 // assessmentEditPath pone una evaluación propia en la ruta, en el estado que pide: publicada
-// para archivarla y para el catálogo. Publicarla no es todavía de la docente (AR-06.8), así
-// que se hace en la base. Con la ruta de otra ficha, false.
+// para archivarla y para el catálogo. Con la ruta de otra ficha, false.
 func assessmentEditPath(t *testing.T, r route, teacherBearer string) (string, bool) {
 	t.Helper()
 	if createsAssessment(r) { // la que nace se borra: otras pruebas cuentan las sembradas
@@ -94,7 +93,7 @@ func assessmentEditPath(t *testing.T, r route, teacherBearer string) (string, bo
 	reorderedQuestionID = questionID
 	switch r.Path {
 	case assessmentArchivePath, assessmentPublishCatalogPath, assessmentUnpublishCatalogPath:
-		require.NoError(t, roleflow.Get().DB.Exec(`UPDATE assessment.assessment SET status = 'published' WHERE id = ?`, id).Error)
+		learningJSON(t, http.MethodPost, strings.Replace(assessmentPublishPath, ":id", id, 1), teacherBearer, nil, http.StatusOK)
 	}
 	return strings.NewReplacer(":id", id, ":question_id", questionID).Replace(r.Path), true
 }

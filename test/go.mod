@@ -3,7 +3,7 @@ module github.com/EduGoGroup/edugo-dev-environment/test
 go 1.27.5
 
 require (
-	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.69
+	github.com/EduGoGroup/edugo-infrastructure/postgres v0.900.70
 	github.com/EduGoGroup/edugo-shared/audit v0.900.1
 	github.com/EduGoGroup/edugo-shared/auth v0.900.5
 	github.com/EduGoGroup/edugo-shared/common v0.900.7
@@ -30,7 +30,7 @@ require (
 	github.com/EduGoGroup/edugo-shared/config v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/export v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/messaging/events v0.900.4 // indirect
-	github.com/EduGoGroup/edugo-shared/messaging/rabbit v0.900.2 // indirect
+	github.com/EduGoGroup/edugo-shared/messaging/rabbit v0.900.3 // indirect
 	github.com/EduGoGroup/edugo-shared/metrics v0.900.0 // indirect
 	github.com/EduGoGroup/edugo-shared/middleware/gin v0.900.4 // indirect
 	github.com/EduGoGroup/edugo-shared/repository v0.900.2 // indirect

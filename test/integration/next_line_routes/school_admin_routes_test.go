@@ -191,7 +191,7 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 		}, s.ActiveContext.Grants.Allow)
 	})
 
-	t.Run("units for San Ignacio return two units and Academy zero", func(t *testing.T) {
+	t.Run("units for San Ignacio return three units and Academy zero", func(t *testing.T) {
 		s := schoolAdminSession(t)
 
 		type unitsResp struct {
@@ -206,10 +206,10 @@ func TestSchoolAdminIdentityRoutes(t *testing.T) {
 		require.Equalf(t, http.StatusOK, status, "%s", raw)
 		var si unitsResp
 		require.NoError(t, json.Unmarshal(raw, &si), "%s", raw)
-		require.Equal(t, 2, si.Total)
-		require.Len(t, si.Units, 2)
-		require.ElementsMatch(t, []string{next.UnitSanIgnacioRootID, next.UnitFifthAID},
-			[]string{si.Units[0].ID, si.Units[1].ID})
+		require.Equal(t, 3, si.Total)
+		require.Len(t, si.Units, 3)
+		require.ElementsMatch(t, []string{next.UnitSanIgnacioRootID, next.UnitFifthAID, next.UnitFifthBID},
+			[]string{si.Units[0].ID, si.Units[1].ID, si.Units[2].ID})
 
 		status, raw = roleflow.GetJSON(t, identity,
 			"/api/v1/auth/contexts/schools/"+next.SchoolAcademyID+"/units", s.AccessToken)
