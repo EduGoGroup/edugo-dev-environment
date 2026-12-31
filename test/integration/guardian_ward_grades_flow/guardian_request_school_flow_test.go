@@ -10,16 +10,14 @@
 //	     escuela activa de Sofia, resuelto automáticamente). Luego el school_admin
 //	     de San Ignacio (Carmen, contexto activo en S1) aprueba → 200 y el vínculo
 //	     queda ACTIVE con el school_id correcto.
-//	T2 — escuela ajena: un PENDING con school_id = otra escuela (S3) no puede ser
-//	     aprobado por Carmen (cuyo ActiveContext.SchoolID = S1) → 403
-//	     APPROVER_SCHOOL_MISMATCH (el aprobador solo gobierna vínculos de SU escuela).
-//	T3 — lazo con F2/F3: tras aprobar T1, castro hace switch-context a ward Sofia y
+//	T2 — lazo con F2/F3: tras aprobar T1, castro hace switch-context a ward Sofia y
 //	     GET /me/wards/grades → 200 (el vínculo recién activado habilita la lectura
 //	     ":own" del acudido).
 //
 // Reusa el harness multi-API de setup_test.go (identityServer + academicServer
 // sobre el mismo testcontainer sembrado con `base`) y el acceso directo al pool
-// (testSQLDB) para insertar el PENDING de T2 y limpiar lo creado (defer DELETE).
+// (testSQLDB) para limpiar lo creado (defer DELETE). El vínculo de otra escuela lo
+// prueba academic (guardian_school_integration_test.go).
 package guardian_ward_grades_flow_test
 
 import (
@@ -42,7 +40,6 @@ const (
 	adminSanIgnacioEmail = "admin.sanignacio@edugo.test"
 
 	schoolSanIgnacioID = "b1000000-0000-0000-0000-000000000001" // S1 (escuela de Sofia)
-	schoolGlobalID     = "b3000000-0000-0000-0000-000000000003" // S3 (escuela ajena a Sofia)
 
 	sofiaEmail = "est.sofia@edugo.test"
 )
@@ -153,37 +150,7 @@ func TestRequestApprove_PerSchool_HappyPath(t *testing.T) {
 	assert.Equal(t, studentSofiaID, after.StudentID, "el vínculo debe ser con Sofia body=%s", string(raw))
 }
 
-// TestApprove_ForeignSchool_Forbidden (T2): un PENDING cuya escuela es S3 no puede
-// ser aprobado por Carmen (ActiveContext.SchoolID = S1) → 403 APPROVER_SCHOOL_MISMATCH.
-func TestApprove_ForeignSchool_Forbidden(t *testing.T) {
-	// Inserta un PENDING en S3 directamente en la BD del container. Usamos un par
-	// guardian/student que NO colisiona con el índice único (guardian_id, student_id,
-	// school_id) del seed: castro(…0012) ↔ Sofia(…0009) en S3 no existe en `base`.
-	relID := insertPendingRelation(t, guardianCastroID, studentSofiaID, schoolGlobalID)
-	defer deleteRelation(t, relID)
-
-	// Carmen (admin de San Ignacio, contexto en S1) intenta aprobar el pending de S3.
-	admin := roleflow.Login(t, identityServer, adminSanIgnacioEmail)
-	require.Equal(t, schoolSanIgnacioID, admin.ActiveContext.SchoolID,
-		"precondición: admin en contexto de San Ignacio")
-
-	status, raw := doPost(t, academicServer.URL, "/api/v1/guardian-relations/"+relID+"/approve", admin.AccessToken, nil)
-	require.Equalf(t, http.StatusForbidden, status,
-		"approve de escuela ajena: esperaba 403, got %d body=%s", status, string(raw))
-
-	var body errorBody
-	require.NoError(t, json.Unmarshal(raw, &body), "parse 403 body=%s", string(raw))
-	assert.Equal(t, "APPROVER_SCHOOL_MISMATCH", body.Code,
-		"code del 403 debe ser APPROVER_SCHOOL_MISMATCH body=%s", string(raw))
-
-	// El pending NO debe haber cambiado de estado.
-	var status0 string
-	require.NoError(t, testSQLDB.QueryRow(
-		`SELECT status FROM academic.guardian_relations WHERE id = $1`, relID).Scan(&status0))
-	assert.Equal(t, "pending", status0, "el pending de S3 no debió activarse")
-}
-
-// TestRequestApprove_ThenWardGradesReadable (T3): lazo con F2/F3. Tras aprobar el
+// TestRequestApprove_ThenWardGradesReadable (T2): lazo con F2/F3. Tras aprobar el
 // vínculo castro↔Sofia en S1, castro impersona a Sofia (switch-context ward) y lee
 // sus notas vía GET /me/wards/grades → 200. Confirma que la auto-solicitud aprobada
 // habilita la lectura ":own" del acudido (la revalidación por-request encuentra el
@@ -224,32 +191,13 @@ func TestRequestApprove_ThenWardGradesReadable(t *testing.T) {
 		"ward grades tras aprobar el vínculo: esperaba 200, got %d body=%s", status, string(raw))
 }
 
-// insertPendingRelation inserta una fila guardian_relations PENDING con el school_id
-// dado, devolviendo su id. Usado por T2 para fabricar un pending de escuela ajena
-// sin pasar por el endpoint (que siempre resuelve la escuela del alumno).
-func insertPendingRelation(t *testing.T, guardianID, studentID, schoolID string) string {
-	t.Helper()
-	var id string
-	err := testSQLDB.QueryRow(
-		`INSERT INTO academic.guardian_relations
-		    (guardian_id, student_id, school_id, relationship_type, status, is_primary, is_active, created_at, updated_at)
-		 VALUES ($1, $2, $3, 'guardian', 'pending', false, false, NOW(), NOW())
-		 RETURNING id::text`,
-		guardianID, studentID, schoolID).Scan(&id)
-	require.NoError(t, err, "insertar pending de prueba")
-	require.NotEmpty(t, id)
-	return id
-}
-
 // deleteRelation borra una fila guardian_relations por id (idempotente). Limpieza
-// de los vínculos que crean/insertan los subtests.
+// de los vínculos que crean los tests.
 func deleteRelation(t *testing.T, id string) {
 	t.Helper()
 	_, err := testSQLDB.Exec(`DELETE FROM academic.guardian_relations WHERE id = $1`, id)
 	require.NoError(t, err, "borrar vínculo de prueba")
 }
 
-const (
-	guardianCastroID = "00000000-0000-0000-0000-000000000012" // Miguel Castro (guardián)
-	studentCarlosID  = "00000000-0000-0000-0000-000000000008" // Carlos (acudido de castro en S1)
-)
+// studentCarlosID es Carlos, acudido de castro en S1.
+const studentCarlosID = "00000000-0000-0000-0000-000000000008"
