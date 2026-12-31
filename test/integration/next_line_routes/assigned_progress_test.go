@@ -81,6 +81,7 @@ func TestCorrectAnswersOnlyWithoutRetries(t *testing.T) {
 	forgetAttempt(t, attemptID)
 	status, sent := call(t, learning(t), http.MethodPost, strings.Replace(attemptSubmitPath, ":id", attemptID, 1), sofia, nil)
 	require.Equalf(t, http.StatusOK, status, "entregar: %s", sent)
+	require.Contains(t, string(sent), `"question_index"`, "el desglose sí viaja")
 	require.NotContains(t, string(sent), `"correct_answer"`)
 	t.Logf("POST %s: %s", attemptSubmitPath, sent)
 
@@ -92,9 +93,10 @@ func TestCorrectAnswersOnlyWithoutRetries(t *testing.T) {
 		"Comprensión lectora, aprobada":    {next.AssessmentReadingID, true},
 		"Repaso de enteros, sin intentos":  {next.AssessmentIntegersID, true},
 	} {
-		mine := *assignedRows(t, assignedAssessmentsPath, sofia)[c.assessmentID].AttemptID
+		mine := assignedRows(t, assignedAssessmentsPath, sofia)[c.assessmentID].AttemptID
+		require.NotNil(t, mine, name)
 		for path, bearer := range map[string]string{
-			strings.Replace(attemptResultsPath, ":id", mine, 1):                            sofia,
+			strings.Replace(attemptResultsPath, ":id", *mine, 1):                           sofia,
 			strings.Replace(wardAssessmentResultPath, ":assessment_id", c.assessmentID, 1): guardian,
 		} {
 			status, raw := call(t, learning(t), http.MethodGet, path, bearer, nil)
