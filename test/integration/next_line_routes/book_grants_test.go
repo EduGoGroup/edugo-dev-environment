@@ -15,7 +15,6 @@ import (
 // grantsAwaitingTheirRoute son los grants del docente sembrados antes que la ruta que abren
 // (AR-06.10), cada uno con la ficha que la trae. Esa ficha quita los suyos, y la última borra la lista.
 var grantsAwaitingTheirRoute = map[string]string{
-	next.PermBooksCreate:        "AR-06.11",
 	next.PermBooksRead:          "AR-06.11b",
 	next.PermBooksDownload:      "AR-06.11b",
 	next.PermBooksUpdate:        "AR-06.11b",
