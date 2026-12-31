@@ -18,7 +18,7 @@ import (
 type route struct {
 	API        string
 	Method     string
-	Path       string // con :id donde va el anuncio, el material, la evaluación o el intento; :file_id y :question_index donde van el archivo y la pregunta
+	Path       string // con :id donde va el anuncio, el libro, el material, la evaluación o el intento; :file_id y :question_index donde van el archivo y la pregunta
 	Permission string
 	OK         int
 	Allowed    []string
@@ -106,4 +106,4 @@ var routeTable = append(append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, append(append(append(teachingRoutes, teacherAssessmentEditRoutes...), teacherAssignRoutes...), wardRoutes...)...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)
+}, append(append(append(append(teachingRoutes, teacherAssessmentEditRoutes...), teacherAssignRoutes...), bookRoutes...), wardRoutes...)...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)
