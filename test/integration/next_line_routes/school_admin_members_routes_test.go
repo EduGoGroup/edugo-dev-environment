@@ -144,7 +144,7 @@ func TestSchoolAdminMembers(t *testing.T) {
 	bearer := schoolAdminSession(t).AccessToken
 
 	all := listMembers(t, bearer, "")
-	require.Len(t, all, 9, "los nueve de San Ignacio: dos directivas, dos docentes y cinco alumnos")
+	require.Len(t, all, 10, "los diez de San Ignacio: dos directivas, dos docentes y seis alumnos")
 	mateo := all[next.MembershipFillerMateoID]
 	require.Equal(t, "Mateo Silva", mateo.FullName)
 	require.Equal(t, "Estudiante", mateo.DisplayName)

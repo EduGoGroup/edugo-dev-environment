@@ -25,7 +25,7 @@ var teachingRoutes = []route{
 	{apiAcademic, http.MethodGet, mySubjectsPath, next.PermMyTeachingReadOwn, http.StatusOK, teacherOnly},
 }
 
-// TestTeacherReadsOnlyWhatSheTeaches: la titular ve su clase de Matemáticas; el
+// TestTeacherReadsOnlyWhatSheTeaches: la titular ve sus tres clases; el
 // docente que no dicta nada, con el mismo permiso y en la misma aula, ninguna.
 func TestTeacherReadsOnlyWhatSheTeaches(t *testing.T) {
 	offerings := func(bearer string) []string {
@@ -43,7 +43,7 @@ func TestTeacherReadsOnlyWhatSheTeaches(t *testing.T) {
 		}
 		return ids
 	}
-	require.Equal(t, []string{next.OfferingMathID}, offerings(teacherSession(t).AccessToken))
+	require.ElementsMatch(t, []string{next.OfferingMathID, next.OfferingMathFifthBID, next.OfferingLanguageID}, offerings(teacherSession(t).AccessToken))
 	require.Empty(t, offerings(exchange(t, next.NonOwnerTeacherEmail).AccessToken))
 }
 
