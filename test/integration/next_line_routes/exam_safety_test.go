@@ -26,7 +26,8 @@ func forgetAttempt(t *testing.T, attemptID string) {
 }
 
 // TestOpenExamHidesCorrectAnswers: est.sofia responde E-1 y pide su resultado sin
-// entregar. Ve lo que respondió y ninguna correcta; al entregar, salen.
+// entregar. Ve lo que respondió y ninguna correcta. Al entregar tampoco salen, porque
+// puede repetirla.
 func TestOpenExamHidesCorrectAnswers(t *testing.T) {
 	sofia := exchange(t, next.StudentEmail).AccessToken
 	attemptID := openAttempt(t, sofia)
@@ -46,7 +47,7 @@ func TestOpenExamHidesCorrectAnswers(t *testing.T) {
 	require.Equalf(t, http.StatusOK, status, "entregar: %s", raw)
 	status, raw = call(t, learning(t), http.MethodGet, at(attemptResultsPath), sofia, nil)
 	require.Equalf(t, http.StatusOK, status, "resultado entregado: %s", raw)
-	require.Contains(t, string(raw), `"correct_answer"`)
+	require.NotContains(t, string(raw), `"correct_answer"`, "E-1 no tiene máximo: puede repetir (AR-06.9)")
 }
 
 // TestClosingWithPendingAnswersNeedsConfirmation: prof.martinez cierra un intento
