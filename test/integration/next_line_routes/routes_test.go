@@ -189,13 +189,13 @@ func TestIdentityRoutes(t *testing.T) {
 	}
 	require.Equal(t, next.ScreenAnnouncementsListKey, sessions[next.RoleTeacher].ActiveContext.Landing)
 	require.ElementsMatch(t,
-		[]string{
+		append(awaitingGrants(),
 			next.PermAnnouncementsRead, next.PermAnnouncementsCreate, next.PermAnnouncementsUpdate, next.PermAnnouncementsDelete,
 			next.PermAssessmentsRead, next.PermAssessmentsReview, next.PermAssessmentsCreate,
 			next.PermAssessmentsUpdate, next.PermAssessmentsDelete,
 			next.PermAssessmentsPublish, next.PermAssessmentsAssign,
 			next.PermMyTeachingReadOwn,
-		},
+		),
 		sessions[next.RoleTeacher].ActiveContext.Grants.Allow)
 
 	for role, s := range sessions {
