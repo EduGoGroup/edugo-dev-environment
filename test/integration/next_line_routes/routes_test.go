@@ -42,6 +42,9 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBe
 	if own, ok := teacherAssignPath(t, r, teacherBearer); ok {
 		return own
 	}
+	if own, ok := teacherTopicPath(t, r, teacherBearer); ok {
+		return own
+	}
 	if r.API == apiLearning {
 		switch r.Path {
 		case booksPath, bookPathByID, bookDownloadURLPath, bookVisibilityPath, bookUploadURLPath, bookUploadCompletePath:
@@ -102,6 +105,9 @@ func (r route) body() any {
 		return b
 	}
 	if b, ok := teacherAssignBody(r); ok {
+		return b
+	}
+	if b, ok := teacherTopicBody(r); ok {
 		return b
 	}
 	switch {
@@ -205,6 +211,7 @@ func TestIdentityRoutes(t *testing.T) {
 			next.PermMyTeachingReadOwn, next.PermBooksCreate, next.PermBooksRead, next.PermBooksDownload,
 			next.PermBooksUpdate, next.PermBooksShare, next.PermBooksDelete,
 			next.PermBookSectionsRead, next.PermBookSectionsCreate, next.PermBookSectionsUpdate, next.PermBookSectionsDelete,
+			next.PermMaterialsRead, next.PermMaterialsCreate, next.PermMaterialsUpdate, next.PermMaterialsDelete, next.PermMaterialsDownload,
 		},
 		sessions[next.RoleTeacher].ActiveContext.Grants.Allow)
 
@@ -227,7 +234,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = lo que afirma requireDeniedCell.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 118, "la tabla lleva 118 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 138, "la tabla lleva 138 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
