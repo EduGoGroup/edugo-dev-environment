@@ -54,7 +54,7 @@ var teacherTopicRoutes = append([]route{
 	{apiLearning, http.MethodDelete, topicPathByID, next.PermMaterialsDelete, http.StatusNoContent, teacherOnly},
 	{apiLearning, http.MethodPost, topicSectionsPath, next.PermMaterialsUpdate, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPut, topicSectionsPath, next.PermMaterialsUpdate, http.StatusOK, teacherOnly},
-	{apiLearning, http.MethodDelete, topicSectionPath, next.PermMaterialsUpdate, http.StatusOK, teacherOnly},
+	{apiLearning, http.MethodDelete, topicSectionPath, next.PermMaterialsUpdate, http.StatusNoContent, teacherOnly},
 	{apiLearning, http.MethodGet, topicSectionURLPath, next.PermMaterialsDownload, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, topicAssignmentsPath, next.PermMaterialsUpdate, http.StatusCreated, teacherOnly},
 	{apiLearning, http.MethodGet, assessmentTopicsPath, next.PermMaterialsRead, http.StatusOK, teacherOnly},
