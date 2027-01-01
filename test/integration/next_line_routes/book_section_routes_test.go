@@ -58,4 +58,6 @@ func TestSeededBookSections(t *testing.T) {
 		out := learningJSON(t, method, list+"/"+next.BookSectionFractionsID, bearer, map[string]any{}, http.StatusForbidden)
 		require.Equal(t, "SECTION_FORBIDDEN", out["code"])
 	}
+	// Un cambio vacío pasa por la misma puerta y deja la semilla como estaba.
+	learningJSON(t, http.MethodPut, list+"/"+next.BookSectionExercisesID, bearer, map[string]any{}, http.StatusOK)
 }
