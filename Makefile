@@ -43,7 +43,9 @@ ci-local: ## CI local (delega a migrator)
 ci-docker: ## CI en Docker (delega a migrator)
 	@$(MAKE) -C $(MIGRATOR_DIR) ci-docker
 
-cross-api-check: ## Gate local de test/: gofmt + vet + build + govulncheck (sin Docker)
+cross-api-check: ## Gate local de test/: versión del esquema + gofmt + vet + build + govulncheck (sin Docker)
+	@bash scripts/check-schema-version.sh
+	@bash scripts/test-check-schema-version.sh
 	@cd $(TEST_DIR) && out="$$(gofmt -l .)" && if [ -n "$$out" ]; then echo "gofmt: archivos sin formatear en test/:"; echo "$$out"; exit 1; fi
 	@cd $(TEST_DIR) && GOWORK=off go vet -tags=$(CROSS_API_TAGS) ./...
 	@cd $(TEST_DIR) && GOWORK=off go build -tags=$(CROSS_API_TAGS) ./...
