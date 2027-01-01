@@ -18,6 +18,7 @@ reales contra un Postgres de testcontainers).
 edugo-dev-environment/
   migrator/    # migraciones Postgres + seeds E2E (cmd/, internal/{config,orchestrator,postgres,ontop,provision})
   test/        # tests de integración cross-API (módulo Go aparte; gate LOCAL, no de CI)
+  scripts/     # el candado del esquema (check-schema-version.sh) y su prueba
   archived/    # material del ecosistema previo (no en uso) — ver archived/README.md
 ```
 
@@ -54,7 +55,7 @@ cross-API se corre en la Mac.
 Desde la raíz de este repo:
 
 ```bash
-make cross-api-check   # gofmt + go vet + go build + govulncheck -test (sin Docker)
+make cross-api-check   # candado del esquema + gofmt + go vet + go build + govulncheck -test (sin Docker)
 make cross-api-test    # los 12 paquetes de test/integration (Docker en marcha; varios minutos)
 ```
 
@@ -67,6 +68,11 @@ GOWORK=off ENABLE_INTEGRATION_TESTS=true RYUK_RECONNECTION_TIMEOUT=5m \
   go test -tags=integration,notest_swagger -count=1 -timeout=1200s -p 1 ./integration/...
 ```
 
+- **El candado del esquema (AR-INFRA.3, R-254)** es el primer paso de `cross-api-check`: `scripts/check-schema-version.sh`
+  lee en disco el `go.mod` de las cuatro APIs y el de `migrator/`, y sale en rojo si alguno no pide **exactamente** la
+  versión de `edugo-infrastructure/postgres` que pide `test/go.mod`. Compilar `test/` no lo ve, porque Go resuelve a la
+  versión más alta de todas. Subir `postgres` aquí pide subirlo también en las cuatro APIs, y primero en ellas. No ve
+  una versión publicada que este repo todavía no pide. Su prueba es `scripts/test-check-schema-version.sh`.
 - **`RYUK_RECONNECTION_TIMEOUT=5m`**: los paquetes comparten un contenedor limpiador (Ryuk) que por defecto se apaga a
   los 10 s sin clientes. Si enlazar el paquete siguiente dura justo eso, falla con «unexpected container status
   "removing"». Los limpiadores quedan vivos 5 minutos tras la corrida y se borran solos.
