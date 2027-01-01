@@ -71,12 +71,13 @@ var (
 	linkedTopicID string
 )
 
-// dropTopics borra al acabar los temas de estas pruebas y sus avisos: otras cuentan los sembrados.
+// dropTopics borra al acabar los temas de estas pruebas, sus etiquetas y sus avisos: otras cuentan los sembrados.
 func dropTopics(t *testing.T) {
 	t.Helper()
 	t.Cleanup(func() {
 		db := roleflow.Get().DB
 		require.NoError(t, db.Exec(`DELETE FROM notifications.notifications WHERE resource_id IN (SELECT id FROM content.materials WHERE title LIKE ?)`, newTopicTitle+"%").Error)
+		require.NoError(t, db.Exec(`DELETE FROM content.user_material_tags WHERE material_id IN (SELECT id FROM content.materials WHERE title LIKE ?)`, newTopicTitle+"%").Error)
 		require.NoError(t, db.Exec(`DELETE FROM content.materials WHERE title LIKE ?`, newTopicTitle+"%").Error)
 	})
 }
@@ -148,12 +149,16 @@ func TestTeacherWritesHerTopic(t *testing.T) {
 	}
 	path := topicsPath + "/" + id
 
+	untaught := uuid.NewString() // la semilla no tiene en San Ignacio ninguna materia que ella no dicte
+	require.NoError(t, db.Exec(`INSERT INTO academic.subjects (id, school_id, name, is_active, created_at, updated_at) VALUES (?, ?, 'Historia de next_line_routes', true, now(), now())`, untaught, next.SchoolSanIgnacioID).Error)
+	t.Cleanup(func() { require.NoError(t, db.Exec(`DELETE FROM academic.subjects WHERE id = ?`, untaught).Error) })
 	for what, c := range map[string]struct {
 		body   map[string]any
 		fields []any
 	}{
 		"sin nada":                {map[string]any{}, []any{map[string]any{"field": "title", "rule": "required"}, map[string]any{"field": "subject_id", "rule": "required"}}},
 		"materia de otra escuela": {map[string]any{"title": newTopicTitle, "subject_id": next.SubjectEnglishA2ID}, []any{map[string]any{"field": "subject_id", "rule": "exists"}}},
+		"materia que no dicta":    {map[string]any{"title": newTopicTitle, "subject_id": untaught}, []any{map[string]any{"field": "subject_id", "rule": "teaches"}}},
 	} {
 		bad := learningJSON(t, http.MethodPost, topicsPath, bearer, c.body, http.StatusBadRequest)
 		require.Equal(t, []any{"VALIDATION_FAILED", c.fields}, []any{bad["code"], bad["fields"]}, what)
@@ -208,7 +213,7 @@ func TestTopicFilesOfAnotherSchool(t *testing.T) {
 			})
 		}
 		var files int64
-		require.NoError(t, db.Raw(`SELECT count(*) FROM content.material_file WHERE material_id = ? AND id = ?`, id, fileID).Scan(&files).Error)
-		require.EqualValues(t, 1, files, "el archivo sigue")
+		require.NoError(t, db.Raw(`SELECT count(*) FROM content.material_file WHERE material_id = ?`, id).Scan(&files).Error)
+		require.EqualValues(t, 1, files, "el archivo sigue, y no nace otro")
 	}
 }
