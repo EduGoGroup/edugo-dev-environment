@@ -106,4 +106,4 @@ var routeTable = append(append([]route{
 	{apiLearning, http.MethodGet, attemptReviewDetailPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewAnswerPath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, attemptReviewFinalizePath, next.PermAssessmentsReview, http.StatusOK, teacherOnly},
-}, append(append(append(append(teachingRoutes, teacherAssessmentEditRoutes...), teacherAssignRoutes...), bookRoutes...), wardRoutes...)...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)
+}, append(append(append(append(teachingRoutes, teacherAssessmentEditRoutes...), teacherAssignRoutes...), append(bookRoutes, bookSectionRoutes...)...), wardRoutes...)...), append(append(append(append(schoolAdminRoutes, unitRoutes...), memberRoutes...), enrollRoutes...), admissionRoutes...)...)

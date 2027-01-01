@@ -99,8 +99,7 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 			continue
 		}
 		role := roleNames[grant.RoleID.String()]
-		// Los del docente sembrados antes que su ruta (AR-06.10) la esperan en su propia lista.
-		used := role == next.RoleTeacher && grantsAwaitingTheirRoute[grant.Pattern] != ""
+		used := false
 		if screenKey, ok := menuOnlyPermissions[grant.Pattern]; ok && screenPerms[screenKey] == grant.Pattern {
 			used = true
 		}
