@@ -46,6 +46,8 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBe
 		switch r.Path {
 		case booksPath, bookPathByID, bookDownloadURLPath, bookVisibilityPath, bookUploadURLPath, bookUploadCompletePath:
 			return bookPath(t, r, teacherBearer)
+		case bookSectionsPath, bookSectionPathByID:
+			return bookSectionPath(t, r, teacherBearer)
 		case assessmentStartPath:
 			return strings.Replace(path, ":id", next.AssessmentFractionsID, 1)
 		case attemptResultsPath:
@@ -103,6 +105,8 @@ func (r route) body() any {
 		return b
 	}
 	switch {
+	case strings.HasPrefix(r.Path, bookSectionsPath):
+		return newSection
 	case strings.HasPrefix(r.Path, booksPath):
 		return bookBody(r)
 	case r.Path == attemptAnswerPath:
@@ -193,14 +197,15 @@ func TestIdentityRoutes(t *testing.T) {
 	}
 	require.Equal(t, next.ScreenAnnouncementsListKey, sessions[next.RoleTeacher].ActiveContext.Landing)
 	require.ElementsMatch(t,
-		append(awaitingGrants(),
+		[]string{
 			next.PermAnnouncementsRead, next.PermAnnouncementsCreate, next.PermAnnouncementsUpdate, next.PermAnnouncementsDelete,
 			next.PermAssessmentsRead, next.PermAssessmentsReview, next.PermAssessmentsCreate,
 			next.PermAssessmentsUpdate, next.PermAssessmentsDelete,
 			next.PermAssessmentsPublish, next.PermAssessmentsAssign,
 			next.PermMyTeachingReadOwn, next.PermBooksCreate, next.PermBooksRead, next.PermBooksDownload,
 			next.PermBooksUpdate, next.PermBooksShare, next.PermBooksDelete,
-		),
+			next.PermBookSectionsRead, next.PermBookSectionsCreate, next.PermBookSectionsUpdate, next.PermBookSectionsDelete,
+		},
 		sessions[next.RoleTeacher].ActiveContext.Grants.Allow)
 
 	for role, s := range sessions {
@@ -222,7 +227,7 @@ func TestIdentityRoutes(t *testing.T) {
 // TestRouteTable recorre routeTable celda a celda, por rol. Permitida = el
 // status de la tabla; denegada = lo que afirma requireDeniedCell.
 func TestRouteTable(t *testing.T) {
-	require.Len(t, routeTable, 113, "la tabla lleva 113 filas: sube el número al añadir una ruta")
+	require.Len(t, routeTable, 118, "la tabla lleva 118 filas: sube el número al añadir una ruta")
 	sessions := map[string]session{
 		next.RoleTeacher:     teacherSession(t),
 		next.RoleStudent:     exchange(t, next.StudentEmail),
