@@ -14,8 +14,8 @@ import (
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
 )
 
-// Las rutas de los temas del docente (AR-06.13b): todas las que abren sus cinco permisos. Las del
-// alumno son las de /me/materials.
+// Las rutas de los temas del docente (AR-06.13b): todas las que abren sus cinco permisos. Las de sus
+// clases están en teacher_topic_assign_routes_test.go, y las del alumno son las de /me/materials.
 const (
 	topicsPath             = "/api/v1/materials"
 	topicCatalogPath       = "/api/v1/materials/catalog"
@@ -56,7 +56,6 @@ var teacherTopicRoutes = append([]route{
 	{apiLearning, http.MethodPut, topicSectionsPath, next.PermMaterialsUpdate, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodDelete, topicSectionPath, next.PermMaterialsUpdate, http.StatusNoContent, teacherOnly},
 	{apiLearning, http.MethodGet, topicSectionURLPath, next.PermMaterialsDownload, http.StatusOK, teacherOnly},
-	{apiLearning, http.MethodPost, topicAssignmentsPath, next.PermMaterialsUpdate, http.StatusCreated, teacherOnly},
 	{apiLearning, http.MethodGet, assessmentTopicsPath, next.PermMaterialsRead, http.StatusOK, teacherOnly},
 	{apiLearning, http.MethodPost, assessmentTopicsPath, next.PermMaterialsUpdate, http.StatusCreated, teacherOnly},
 	{apiLearning, http.MethodDelete, assessmentTopicPathFor, next.PermMaterialsUpdate, http.StatusNoContent, teacherOnly},
