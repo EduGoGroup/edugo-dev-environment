@@ -59,14 +59,14 @@ func TestTeacherAssignsHerTopic(t *testing.T) {
 		return out
 	}
 
-	empty := learningJSON(t, http.MethodPost, path, teacher, toOfferings(next.OfferingMathID), http.StatusConflict)
-	require.Equal(t, "MATERIAL_EMPTY", empty["code"])
 	t.Cleanup(func() {
 		db := roleflow.Get().DB
 		require.NoError(t, db.Exec(`DELETE FROM content.material_assignment WHERE material_id = ?`, next.MaterialUnassignedFractionsID).Error)
 		require.NoError(t, db.Exec(`DELETE FROM content.material_section WHERE material_id = ?`, next.MaterialUnassignedFractionsID).Error)
 		require.NoError(t, db.Exec(`DELETE FROM notifications.notifications WHERE resource_id = ?`, next.MaterialUnassignedFractionsID).Error)
 	})
+	empty := learningJSON(t, http.MethodPost, path, teacher, toOfferings(next.OfferingMathID), http.StatusConflict)
+	require.Equal(t, "MATERIAL_EMPTY", empty["code"])
 	learningJSON(t, http.MethodPost, topic+"/sections", teacher, seededSections, http.StatusOK)
 
 	mismatch := learningJSON(t, http.MethodPost, path, teacher, toOfferings(next.OfferingMathID, next.OfferingLanguageID), http.StatusBadRequest)
@@ -91,6 +91,8 @@ func TestTeacherAssignsHerTopic(t *testing.T) {
 			requireDenied(t, who+" "+r.Method+" "+r.Path, status, raw)
 		}
 	}
+
+	require.Equal(t, list, learningJSON(t, http.MethodGet, path, teacher, nil, http.StatusOK), "a quien se le niega no cambia nada")
 
 	learningJSON(t, http.MethodDelete, path+"/"+id, teacher, nil, http.StatusNoContent)
 	require.Equal(t, []int{http.StatusNotFound, http.StatusNotFound}, seen())
