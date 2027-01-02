@@ -47,7 +47,8 @@ func readAIReviewDetail(t *testing.T, attemptID, bearer string) aiReviewDetail {
 
 // forgetAIReviewRequest borra al terminar la fila de `assessment.ai_failure` que deja
 // pedir la corrección: el resto del paquete cuenta con el intento tal como se sembró.
-// El motivo de las respuestas no hay que reponerlo: la semilla no siembra ninguno.
+// El motivo de las respuestas no hay que reponerlo: la semilla no siembra ninguno. Lo
+// único que queda distinto es el `updated_at` de sus dos respuestas pendientes.
 func forgetAIReviewRequest(t *testing.T, attemptID string) {
 	t.Cleanup(func() {
 		require.NoError(t, roleflow.Get().DB.Exec(
@@ -69,14 +70,19 @@ func TestTeacherReadsAndRequestsAIReview(t *testing.T) {
 	require.Len(t, detail.Answers, 5)
 
 	options := map[string]string{"0": `["5","6","8"]`, "1": `["8 cm","12 cm","16 cm"]`}
-	pending := 0
+	pending, withOptions := 0, 0
 	for _, answer := range detail.Answers {
 		index := string(answer["question_index"])
 		if want, ok := options[index]; ok {
 			require.JSONEqf(t, want, string(answer["options"]), "opciones de la pregunta %s", index)
+			withOptions++
+		} else {
+			require.NotContainsf(t, answer, "options", "la pregunta %s no tiene opciones", index)
 		}
-		// La semilla no pone `explanation` en ninguna pregunta: sin rúbrica, la clave no viaja.
+		// La semilla no pone `explanation` en ninguna pregunta ni motivo en ninguna respuesta: las dos
+		// claves no viajan. Que viajan cuando los hay lo prueba la integración de learning.
 		require.NotContainsf(t, answer, "rubric", "pregunta %s", index)
+		require.NotContainsf(t, answer, "ai_review_reason", "pregunta %s", index)
 
 		questionType := string(answer["question_type"])
 		if string(answer["review_status"]) == `"pending"` && (questionType == `"open_ended"` || questionType == `"short_answer"`) {
@@ -84,6 +90,7 @@ func TestTeacherReadsAndRequestsAIReview(t *testing.T) {
 		}
 	}
 	require.Equal(t, 2, pending, "las dos abiertas pendientes del intento sembrado")
+	require.Equal(t, len(options), withOptions, "las dos preguntas con opciones se compararon")
 
 	forgetAIReviewRequest(t, attemptID)
 	path := strings.Replace(attemptAIReviewPath, ":id", attemptID, 1)
