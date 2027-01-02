@@ -503,6 +503,15 @@ var bundleExpectations = map[string]screenExpectation{
 			"detail_path":        `"` + next.AttemptReviewDetailPath + `"`,
 			"review_answer_path": `"` + next.AttemptReviewAnswerPath + `"`,
 			"finalize_path":      `"` + next.AttemptReviewFinalizePath + `"`,
+
+			// AR-06.16: la ruta para pedir la corrección a la IA y sus textos.
+			"ai_review_path":      `"/api/v1/attempts/{attempt_id}/ai-review"`,
+			"rubric_label":        `"Rúbrica"`,
+			"options_label":       `"Opciones"`,
+			"ai_reason_label":     `"Por qué la IA no la corrigió"`,
+			"ai_off_notice":       `"La corrección con IA está apagada en tu escuela. Califica a mano."`,
+			"ai_requested_notice": `"La corrección está pedida a la IA. Puede tardar unos minutos."`,
+			"ai_failed_notice":    `"La IA no pudo corregir este intento. Puedes volver a pedírsela o calificar a mano."`,
 		},
 		rendering:     next.RenderingCombined,
 		actionsPrefix: next.PermAssessmentsReview,
