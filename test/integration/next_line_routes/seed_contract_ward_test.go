@@ -12,6 +12,15 @@ import (
 	"github.com/EduGoGroup/edugo-infrastructure/postgres/seeds/next"
 )
 
+// topicSectionsBlock es el bloque `files` de los dos detalles de un tema, el del
+// alumno y el del representante: conserva el nombre, pero lista secciones (AR-06.15).
+const topicSectionsBlock = `{
+	"label": "Secciones", "items_key": "sections", "id_key": "id", "name_key": "name",
+	"size_key": "file_size_bytes", "type_key": "media_type",
+	"page_from_key": "page_from", "page_to_key": "page_to", "author_key": "author_name",
+	"download_path": "/{id}/sections/{file_id}/download-url"
+}`
+
 func init() {
 	bundleExpectations[next.ScreenWardGradesListKey] = screenExpectation{
 		slotKeys: []string{
@@ -59,7 +68,7 @@ func init() {
 			"items_key", "total_key", "columns", "empty_state_title", "empty_state_description",
 		},
 		slotValues: map[string]string{
-			"api_prefix": `"academic"`,
+			"api_prefix": `"learning"`,
 			"pagination": `{"page_param": "page", "size_param": "limit", "size": 20}`,
 			"items_key":  `"materials"`,
 			"total_key":  `"total"`,
@@ -100,6 +109,7 @@ func init() {
 			"api_prefix": `"learning"`,
 			"item_path":  `"/{id}"`,
 			"title_key":  `"title"`,
+			"files":      topicSectionsBlock,
 		},
 		apiBasePath:   next.WardMaterialsAPIBasePath,
 		actionsPrefix: next.PermMyWardsMaterialsDownload,
