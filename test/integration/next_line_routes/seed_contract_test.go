@@ -510,7 +510,7 @@ var bundleExpectations = map[string]screenExpectation{
 			"options_label":       `"Opciones"`,
 			"ai_reason_label":     `"Por qué la IA no la corrigió"`,
 			"ai_off_notice":       `"La corrección con IA está apagada en tu escuela. Califica a mano."`,
-			"ai_requested_notice": `"La corrección está pedida a la IA. Puede tardar unos minutos."`,
+			"ai_requested_notice": `"La corrección está pedida a la IA. Puede tardar; mientras tanto puedes calificar a mano."`,
 			"ai_failed_notice":    `"La IA no pudo corregir este intento. Puedes volver a pedírsela o calificar a mano."`,
 		},
 		rendering:     next.RenderingCombined,

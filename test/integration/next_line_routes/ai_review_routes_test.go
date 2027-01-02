@@ -124,3 +124,19 @@ func TestStudentIsDeniedTheAIRoutes(t *testing.T) {
 	status, raw = call(t, learning(t), http.MethodGet, aiCapabilitiesPath, student, nil)
 	requireDenied(t, "la estudiante lee las capacidades de IA", status, raw)
 }
+
+// TestTeacherBundleCarriesTheAIReviewAction: el bundle de la docente trae, en la revisión de un
+// intento, la acción de pedir la corrección con su permiso ya resuelto. La pantalla depende de ella.
+func TestTeacherBundleCarriesTheAIReviewAction(t *testing.T) {
+	screen := fetchBundle(t, teacherSession(t)).Screens[next.ScreenAttemptReviewDetailKey]
+	var actions []map[string]any
+	require.NoError(t, json.Unmarshal(screen.SlotData["actions"], &actions), "%s", screen.SlotData["actions"])
+	for _, action := range actions {
+		if action["id"] == "request-ai-review" {
+			require.Equal(t, "Pedir corrección a la IA", action["label"])
+			require.Equal(t, next.PermAssessmentsReview, action["permission"])
+			return
+		}
+	}
+	require.Failf(t, "falta la acción request-ai-review", "%s", screen.SlotData["actions"])
+}
