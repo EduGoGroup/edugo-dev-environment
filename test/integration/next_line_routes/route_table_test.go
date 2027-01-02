@@ -32,7 +32,7 @@ const (
 	announcementsPath   = "/api/v1/announcements"
 	myMaterialsPath     = "/api/v1/me/materials"
 	materialPath        = "/api/v1/me/materials/:id"
-	materialDownloadURL = "/api/v1/me/materials/:id/files/:file_id/download-url"
+	materialDownloadURL = "/api/v1/me/materials/:id/sections/:section_id/download-url"
 
 	// La toma (HU-02.2): la lista, empezar (sobre E-1, sin máximo), guardar una
 	// respuesta y entregar (sobre un intento que abre la propia prueba).
@@ -86,8 +86,8 @@ var routeTable = append(append([]route{
 	{apiPlatform, http.MethodPut, announcementsPath + "/:id", next.PermAnnouncementsUpdate, http.StatusOK, announcementWriters},
 	{apiPlatform, http.MethodDelete, announcementsPath + "/:id", next.PermAnnouncementsDelete, http.StatusNoContent, announcementWriters},
 	// Las del estudiante (HU-02.1), con ruta y permiso propios desde la AR-06.3:
-	// las de `/materials` son del docente. download-url da 200 porque learning firma
-	// con el almacenamiento de la suite (storageEndpoint), sin red.
+	// las de `/materials` son del docente. Abre secciones, no archivos (AR-06.15):
+	// da 200 porque learning firma con el almacenamiento de la suite (storageEndpoint), sin red.
 	{apiLearning, http.MethodGet, myMaterialsPath, next.PermMaterialsStudentRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodGet, materialPath, next.PermMaterialsStudentRead, http.StatusOK, studentOnly},
 	{apiLearning, http.MethodGet, materialDownloadURL, next.PermMaterialsStudentDownload, http.StatusOK, studentOnly},

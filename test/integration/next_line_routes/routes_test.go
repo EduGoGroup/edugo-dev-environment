@@ -29,8 +29,8 @@ func (r route) server(t *testing.T) *httptest.Server {
 	}
 }
 
-// concretePath pone ids reales en los marcadores: en learning, el material y el
-// archivo sembrados, E-1 para empezar y, para guardar y entregar, un intento de
+// concretePath pone ids reales en los marcadores: en learning, el tema y su
+// primera sección, sembrados, E-1 para empezar y, para guardar y entregar, un intento de
 // E-1 que la estudiante abre aquí; en platform, un anuncio propio del docente
 // creado aquí (el PUT y el DELETE lo consumen).
 func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBearer string) string {
@@ -61,7 +61,7 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBe
 		case wardAssessmentResultPath:
 			return strings.Replace(path, ":assessment_id", next.AssessmentReadingID, 1)
 		case wardMaterialDetailPath, wardMaterialDownloadURLPath:
-			path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
+			path = strings.Replace(path, ":section_id", next.BookSectionFractionsID, 1)
 			return strings.Replace(path, ":material_id", next.MaterialFractionsID, 1)
 		case assessmentAttemptsPath:
 			return strings.Replace(path, ":id", next.AssessmentReviewID, 1)
@@ -78,7 +78,7 @@ func (r route) concretePath(t *testing.T, teacherBearer, studentBearer, authorBe
 			path = strings.Replace(path, ":question_index", "0", 1)
 			return strings.Replace(path, ":id", openAttempt(t, studentBearer), 1)
 		}
-		path = strings.Replace(path, ":file_id", next.MaterialFractionsFileID, 1)
+		path = strings.Replace(path, ":section_id", next.BookSectionFractionsID, 1)
 		return strings.Replace(path, ":id", next.MaterialFractionsID, 1)
 	}
 	if r.API == apiAcademic {
@@ -306,8 +306,8 @@ func TestRouteTableBitesWithoutTheGrant(t *testing.T) {
 }
 
 // TestSeededMaterial afirma lo que la HU-02.1 siembra para la estudiante: su
-// lista trae exactamente el material de Matemáticas de 5to A, su detalle lista
-// el archivo, y la URL firmada apunta a la clave sembrada de ese archivo.
+// lista trae exactamente el material de Matemáticas de 5to A, sus
+// secciones van en la lista y en el detalle, y la URL firmada es la del PDF del libro.
 func TestSeededMaterial(t *testing.T) {
 	student := exchange(t, next.StudentEmail)
 
@@ -315,34 +315,23 @@ func TestSeededMaterial(t *testing.T) {
 	require.Equalf(t, http.StatusOK, status, "%s", raw)
 	var list struct {
 		Materials []struct {
-			ID        string `json:"id"`
-			FileCount int    `json:"file_count"`
+			ID           string         `json:"id"`
+			SectionCount int            `json:"section_count"`
+			Sections     []topicSection `json:"sections"`
 		} `json:"materials"`
 		Total int `json:"total"`
 	}
 	require.NoError(t, json.Unmarshal(raw, &list), "%s", raw)
 	require.Len(t, list.Materials, 1, "%s", raw)
 	require.Equal(t, next.MaterialFractionsID, list.Materials[0].ID)
-	require.Equal(t, 1, list.Materials[0].FileCount)
+	require.Equal(t, len(seededTopicSections), list.Materials[0].SectionCount)
+	require.Equal(t, seededTopicSections, list.Materials[0].Sections)
 	require.Equal(t, 1, list.Total)
 
 	path := strings.Replace(materialPath, ":id", next.MaterialFractionsID, 1)
-	status, raw = call(t, learning(t), http.MethodGet, path, student.AccessToken, nil)
-	require.Equalf(t, http.StatusOK, status, "%s", raw)
-	var detail struct {
-		ID    string `json:"id"`
-		Files []struct {
-			ID       string `json:"id"`
-			FileType string `json:"file_type"`
-		} `json:"files"`
-	}
-	require.NoError(t, json.Unmarshal(raw, &detail), "%s", raw)
-	require.Equal(t, next.MaterialFractionsID, detail.ID)
-	require.Len(t, detail.Files, 1, "%s", raw)
-	require.Equal(t, next.MaterialFractionsFileID, detail.Files[0].ID)
-	require.Equal(t, "application/pdf", detail.Files[0].FileType)
+	requireSeededTopicDetail(t, path, student.AccessToken)
 
-	path = strings.Replace(strings.Replace(materialDownloadURL, ":file_id", next.MaterialFractionsFileID, 1),
+	path = strings.Replace(strings.Replace(materialDownloadURL, ":section_id", next.BookSectionFractionsID, 1),
 		":id", next.MaterialFractionsID, 1)
 	status, raw = call(t, learning(t), http.MethodGet, path, student.AccessToken, nil)
 	require.Equalf(t, http.StatusOK, status, "%s", raw)
@@ -352,7 +341,7 @@ func TestSeededMaterial(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(raw, &signed), "%s", raw)
 	require.True(t, strings.HasPrefix(signed.URL, storageEndpoint+"/"+storageBucket+"/"), signed.URL)
-	require.Contains(t, signed.URL, "materials/"+next.MaterialFractionsID+"/files/"+next.MaterialFractionsFileID)
+	require.Contains(t, signed.URL, next.BookObjectKey(next.BookFractionsID))
 	require.Contains(t, signed.URL, "X-Amz-Signature=", "la firma va en la consulta")
 	require.NotEmpty(t, signed.ExpiresAt)
 }

@@ -119,11 +119,10 @@ func TestEveryGrantIsUsedByAnAllowedCell(t *testing.T) {
 // TestEveryScreenPointsAtARouteOfTheTable afirma que cada ruta que una
 // instancia declara es una ruta de la tabla. Por SDUI total: su api_base_path,
 // o el api_base_path con su item_path cuando lo trae (el detalle no lista), y
-// el download_path de sus archivos cuando lo trae. Por la vía combinada: exige
-// por nombre las tres rutas de la toma (`start_path`, `answer_path`,
-// `submit_path`) en patrón `take`, y las tres rutas de revisión (`detail_path`,
-// `review_answer_path`, `finalize_path`) en patrón `review`. Y que su permiso
-// es una clave que exige alguna ruta de la tabla.
+// el download_path de sus secciones cuando lo trae. Por la vía combinada: las
+// tres rutas de la toma (`start_path`, `answer_path`, `submit_path`) en patrón
+// `take`, y las tres de revisión (`detail_path`, `review_answer_path`,
+// `finalize_path`) en `review`. Y que su permiso lo exige alguna ruta.
 func TestEveryScreenPointsAtARouteOfTheTable(t *testing.T) {
 	inTable := func(path string) bool {
 		for _, r := range routeTable {
@@ -435,6 +434,7 @@ var bundleExpectations = map[string]screenExpectation{
 			"api_prefix": `"learning"`,
 			"item_path":  `"/{id}"`,
 			"title_key":  `"title"`,
+			"files":      topicSectionsBlock,
 		},
 		apiBasePath:   next.MyMaterialsAPIBasePath,
 		actionsPrefix: next.PermMaterialsStudentDownload,

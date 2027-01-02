@@ -22,7 +22,7 @@ const (
 	wardAssessmentResultPath    = "/api/v1/me/wards/assessments/:assessment_id/result"
 	wardMaterialsPath           = "/api/v1/me/wards/materials"
 	wardMaterialDetailPath      = "/api/v1/me/wards/materials/:material_id"
-	wardMaterialDownloadURLPath = "/api/v1/me/wards/materials/:material_id/files/:file_id/download-url"
+	wardMaterialDownloadURLPath = "/api/v1/me/wards/materials/:material_id/sections/:section_id/download-url"
 	guardianStatsPath           = "/api/v1/guardians/me/stats"
 )
 
@@ -42,7 +42,7 @@ var wardRoutes = []route{
 	{apiAcademic, http.MethodGet, wardAttendancePath, next.PermMyWardsAttendanceReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardAssessmentsPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardAssessmentResultPath, next.PermMyWardsAssessmentsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
-	{apiAcademic, http.MethodGet, wardMaterialsPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
+	{apiLearning, http.MethodGet, wardMaterialsPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardMaterialDetailPath, next.PermMyWardsMaterialsReadOwn, http.StatusOK, []string{next.RoleGuardian}},
 	{apiLearning, http.MethodGet, wardMaterialDownloadURLPath, next.PermMyWardsMaterialsDownload, http.StatusOK, []string{next.RoleGuardian}},
 	{apiAcademic, http.MethodGet, guardianStatsPath, next.PermMyWardsGradesReadOwn, http.StatusOK, []string{next.RoleGuardian}},
@@ -293,8 +293,8 @@ func TestGuardianWardRoutesBiteWithoutTheGrant(t *testing.T) {
 		{"sin_grant_grades", next.PermMyWardsGradesReadOwn, wardGradesPath, academic},
 		{"sin_grant_attendance", next.PermMyWardsAttendanceReadOwn, wardAttendancePath, academic},
 		{"sin_grant_assessments", next.PermMyWardsAssessmentsReadOwn, wardAssessmentsPath, learning},
-		{"sin_grant_materials", next.PermMyWardsMaterialsReadOwn, wardMaterialsPath, academic},
-		{"sin_grant_materials_download", next.PermMyWardsMaterialsDownload, "/api/v1/me/wards/materials/" + next.MaterialFractionsID + "/files/" + next.MaterialFractionsFileID + "/download-url", learning},
+		{"sin_grant_materials", next.PermMyWardsMaterialsReadOwn, wardMaterialsPath, learning},
+		{"sin_grant_materials_download", next.PermMyWardsMaterialsDownload, "/api/v1/me/wards/materials/" + next.MaterialFractionsID + "/sections/" + next.BookSectionFractionsID + "/download-url", learning},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -445,8 +445,9 @@ func TestGuardianSeededAssessmentsAndMaterials(t *testing.T) {
 	identity := roleflow.Get().Server
 	type materialList struct {
 		Materials []struct {
-			ID        string `json:"id"`
-			CreatedAt string `json:"created_at"`
+			ID           string `json:"id"`
+			SectionCount int    `json:"section_count"`
+			CreatedAt    string `json:"created_at"`
 		} `json:"materials"`
 		Total int `json:"total"`
 	}
@@ -461,17 +462,18 @@ func TestGuardianSeededAssessmentsAndMaterials(t *testing.T) {
 		Total int `json:"total"`
 	}
 
-	readMaterials := func(srv *httptest.Server, path, token string, checkUTC bool) []string {
-		status, raw := call(t, srv, http.MethodGet, path, token, nil)
+	readMaterials := func(path, token string) []string {
+		status, raw := call(t, learning(t), http.MethodGet, path, token, nil)
 		require.Equalf(t, http.StatusOK, status, "%s", raw)
 		var out materialList
+		require.NotContains(t, string(raw), `"files"`)
+		require.NotContains(t, string(raw), `"file_count"`)
 		require.NoError(t, json.Unmarshal(raw, &out), "%s", raw)
 		ids := make([]string, len(out.Materials))
 		for i, m := range out.Materials {
 			ids[i] = m.ID
-			if checkUTC && m.CreatedAt != "" {
-				requireUTC(t, m.CreatedAt)
-			}
+			requireUTC(t, m.CreatedAt)
+			require.Equal(t, len(seededTopicSections), m.SectionCount, "%s", raw)
 		}
 		require.Equal(t, len(ids), out.Total)
 		return ids
@@ -479,8 +481,8 @@ func TestGuardianSeededAssessmentsAndMaterials(t *testing.T) {
 
 	mendoza := guardianSession(t)
 	sofia := exchange(t, next.StudentEmail)
-	mendozaMats := readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", mendoza.AccessToken, true)
-	sofiaMats := readMaterials(learning(t), "/api/v1/me/materials", sofia.AccessToken, false)
+	mendozaMats := readMaterials(wardMaterialsPath+"?page=1&limit=20", mendoza.AccessToken)
+	sofiaMats := readMaterials(myMaterialsPath, sofia.AccessToken)
 	require.Equal(t, []string{next.MaterialFractionsID}, mendozaMats)
 	require.Equal(t, sofiaMats, mendozaMats)
 	require.NotContains(t, mendozaMats, next.MaterialUnassignedFractionsID)
@@ -496,8 +498,8 @@ func TestGuardianSeededAssessmentsAndMaterials(t *testing.T) {
 	carlosAcademy := switchSchool(next.SchoolAcademyID)
 
 	require.Equal(t, []string{next.MaterialFractionsID},
-		readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", carlosIgnacio, true))
-	require.Empty(t, readMaterials(academic(t), wardMaterialsPath+"?page=1&limit=20", carlosAcademy, true))
+		readMaterials(wardMaterialsPath+"?page=1&limit=20", carlosIgnacio))
+	require.Empty(t, readMaterials(wardMaterialsPath+"?page=1&limit=20", carlosAcademy))
 
 	readAssessments := func(token string) []string {
 		status, raw := call(t, learning(t), http.MethodGet, wardAssessmentsPath, token, nil)
